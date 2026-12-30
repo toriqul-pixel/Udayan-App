@@ -18,7 +18,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class Deposit(val member: String, val date: String, val amount: Double)
+data class Deposit(val member: String, val date: String, val amount: Double, val period: String = date.take(7), val fine: Double = 0.0)
 data class Expense(val title: String, val date: String, val amount: Double)
 data class Investment(val title: String, val date: String, val amount: Double, val returned: Double)
 
@@ -75,6 +75,95 @@ class MainActivity : ComponentActivity() {
             prefs.edit().putString(key, a.toString()).apply()
         }
 
+        if (depositData.length() == 0) {
+            val historicalDeposits = listOf(
+                Deposit("Ashraful Islam", "2026-04-24", 1000.0, "2026-04", 0.0),
+                Deposit("Ashraful Islam", "2026-05-13", 5000.0, "2026-05", 0.0),
+                Deposit("Ashraful Islam", "2026-06-03", 5000.0, "2026-06", 0.0),
+                Deposit("Ashraful Islam", "2026-07-05", 5000.0, "2026-07", 0.0),
+                Deposit("Ashraful Islam", "2026-08-08", 5000.0, "2026-08", 0.0),
+                Deposit("Ashraful Islam", "2026-09-04", 5000.0, "2026-09", 0.0),
+                Deposit("Ashraful Islam", "2026-10-07", 5000.0, "2026-10", 0.0),
+                Deposit("Ashraful Islam", "2026-11-03", 5000.0, "2026-11", 0.0),
+                Deposit("Ashraful Islam", "2026-12-06", 5000.0, "2026-12", 0.0),
+                Deposit("Imran Mahmud", "2026-04-24", 1000.0, "2026-04", 0.0),
+                Deposit("Imran Mahmud", "2026-05-01", 5000.0, "2026-05", 0.0),
+                Deposit("Imran Mahmud", "2026-06-14", 5000.0, "2026-06", 0.0),
+                Deposit("Imran Mahmud", "2026-07-02", 5000.0, "2026-07", 0.0),
+                Deposit("Imran Mahmud", "2026-08-20", 5000.0, "2026-08", 0.0),
+                Deposit("Imran Mahmud", "2026-09-04", 5000.0, "2026-09", 0.0),
+                Deposit("Imran Mahmud", "2026-10-06", 5000.0, "2026-10", 0.0),
+                Deposit("Imran Mahmud", "2026-11-03", 5000.0, "2026-11", 0.0),
+                Deposit("Imran Mahmud", "2026-12-01", 5000.0, "2026-12", 0.0),
+                Deposit("Khairul Bashar", "2026-04-24", 1000.0, "2026-04", 0.0),
+                Deposit("Khairul Bashar", "2026-05-07", 5000.0, "2026-05", 0.0),
+                Deposit("Khairul Bashar", "2026-06-13", 5000.0, "2026-06", 0.0),
+                Deposit("Khairul Bashar", "2026-07-05", 5000.0, "2026-07", 0.0),
+                Deposit("Khairul Bashar", "2026-08-09", 5000.0, "2026-08", 0.0),
+                Deposit("Khairul Bashar", "2026-09-04", 5000.0, "2026-09", 0.0),
+                Deposit("Khairul Bashar", "2026-10-04", 5000.0, "2026-10", 0.0),
+                Deposit("Khairul Bashar", "2026-11-03", 5000.0, "2026-11", 0.0),
+                Deposit("Khairul Bashar", "2026-12-02", 5000.0, "2026-12", 0.0),
+                Deposit("Rashed Shekh", "2026-04-22", 1000.0, "2026-04", 0.0),
+                Deposit("Rashed Shekh", "2026-05-07", 5000.0, "2026-05", 0.0),
+                Deposit("Rashed Shekh", "2026-06-15", 3000.0, "2026-06", 0.0),
+                Deposit("Rashed Shekh", "2026-07-08", 7000.0, "2026-07", 0.0),
+                Deposit("Rashed Shekh", "2026-09-11", 4000.0, "2026-09", 0.0),
+                Deposit("Rashed Shekh", "2026-10-15", 1000.0, "2026-10", 0.0),
+                Deposit("Rashed Shekh", "2026-11-04", 5000.0, "2026-11", 0.0),
+                Deposit("Rashed Shekh", "2026-12-06", 5000.0, "2026-12", 0.0),
+                Deposit("Shariful Islam-1 Brimagura", "2026-04-24", 1000.0, "2026-04", 0.0),
+                Deposit("Shariful Islam-1 Brimagura", "2026-05-12", 5000.0, "2026-05", 0.0),
+                Deposit("Shariful Islam-1 Brimagura", "2026-06-04", 5000.0, "2026-06", 0.0),
+                Deposit("Shariful Islam-1 Brimagura", "2026-07-09", 5000.0, "2026-07", 0.0),
+                Deposit("Shariful Islam-1 Brimagura", "2026-08-09", 5000.0, "2026-08", 0.0),
+                Deposit("Shariful Islam-1 Brimagura", "2026-09-11", 5000.0, "2026-09", 0.0),
+                Deposit("Shariful Islam-1 Brimagura", "2026-10-04", 5000.0, "2026-10", 0.0),
+                Deposit("Shariful Islam-1 Brimagura", "2026-11-09", 5000.0, "2026-11", 0.0),
+                Deposit("Shariful Islam-1 Brimagura", "2026-12-12", 5000.0, "2026-12", 0.0),
+                Deposit("Shariful Mridha-2 Jamalpur", "2026-04-28", 1000.0, "2026-04", 0.0),
+                Deposit("Shariful Mridha-2 Jamalpur", "2026-05-14", 5000.0, "2026-05", 0.0),
+                Deposit("Shariful Mridha-2 Jamalpur", "2026-06-23", 5000.0, "2026-06", 0.0),
+                Deposit("Shariful Mridha-2 Jamalpur", "2026-07-02", 5000.0, "2026-07", 0.0),
+                Deposit("Shariful Mridha-2 Jamalpur", "2026-08-20", 5000.0, "2026-08", 0.0),
+                Deposit("Shariful Mridha-2 Jamalpur", "2026-09-13", 5000.0, "2026-09", 0.0),
+                Deposit("A. Rahman", "2026-04-24", 1000.0, "2026-04", 0.0),
+                Deposit("A. Rahman", "2026-05-07", 5000.0, "2026-05", 0.0),
+                Deposit("A. Rahman", "2026-06-14", 5000.0, "2026-06", 0.0),
+                Deposit("A. Rahman", "2026-07-06", 5000.0, "2026-07", 0.0),
+                Deposit("A. Rahman", "2026-08-08", 5000.0, "2026-08", 0.0),
+                Deposit("A. Rahman", "2026-10-10", 10000.0, "2026-10", 100.0),
+                Deposit("A. Rahman", "2026-11-03", 5000.0, "2026-11", 0.0),
+                Deposit("A. Rahman", "2026-12-10", 5000.0, "2026-12", 0.0),
+                Deposit("Toriqul Islam", "2026-04-26", 1000.0, "2026-04", 0.0),
+                Deposit("Toriqul Islam", "2026-05-12", 5000.0, "2026-05", 0.0),
+                Deposit("Toriqul Islam", "2026-06-04", 5000.0, "2026-06", 0.0),
+                Deposit("Toriqul Islam", "2026-07-16", 5000.0, "2026-07", 0.0),
+                Deposit("Toriqul Islam", "2026-08-12", 5000.0, "2026-08", 0.0),
+                Deposit("Toriqul Islam", "2026-09-20", 5000.0, "2026-09", 0.0),
+                Deposit("Toriqul Islam", "2026-10-26", 5000.0, "2026-10", 0.0),
+                Deposit("Toriqul Islam", "2026-11-06", 5000.0, "2026-11", 0.0),
+                Deposit("Toriqul Islam", "2026-12-09", 5000.0, "2026-12", 0.0),
+                Deposit("Mubin Molla", "2026-04-27", 1000.0, "2026-04", 0.0),
+                Deposit("Mubin Molla", "2026-05-12", 5000.0, "2026-05", 0.0),
+                Deposit("Mubin Molla", "2026-06-05", 5000.0, "2026-06", 0.0),
+                Deposit("Mubin Molla", "2026-07-08", 5000.0, "2026-07", 0.0),
+                Deposit("Mubin Molla", "2026-08-08", 5000.0, "2026-08", 0.0),
+                Deposit("Mubin Molla", "2026-09-07", 5000.0, "2026-09", 0.0),
+                Deposit("Mubin Molla", "2026-10-08", 5000.0, "2026-10", 0.0),
+                Deposit("Mubin Molla", "2026-11-07", 5000.0, "2026-11", 0.0),
+                Deposit("Mubin Molla", "2026-12-09", 5000.0, "2026-12", 0.0),
+                Deposit("Babu Kazi", "2026-10-08", 20000.0, "2026-10", 0.0),
+                Deposit("Babu Kazi", "2026-10-27", 16000.0, "2026-11", 0.0),
+                Deposit("Babu Kazi", "2026-12-03", 5000.0, "2026-12", 0.0)
+            )
+            historicalDeposits.forEach { d ->
+                depositData.put(JSONObject().put("member", d.member).put("date", d.date)
+                    .put("amount", d.amount).put("period", d.period).put("fine", d.fine))
+            }
+            saveRecords("deposits", depositData)
+        }
+
         fun money(value: Double) = "৳" + String.format(Locale.US, "%.2f", value)
 
         fun dateNow() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -109,7 +198,7 @@ class MainActivity : ComponentActivity() {
                 val deposits = remember { mutableStateListOf<Deposit>().apply {
                     for (i in 0 until depositData.length()) {
                         val o = depositData.getJSONObject(i)
-                        add(Deposit(o.getString("member"), o.getString("date"), o.getDouble("amount")))
+                        add(Deposit(o.getString("member"), o.getString("date"), o.getDouble("amount"), o.optString("period", o.getString("date").take(7)), o.optDouble("fine", 0.0)))
                     }
                 } }
                 val expenses = remember { mutableStateListOf<Expense>().apply {
@@ -128,7 +217,7 @@ class MainActivity : ComponentActivity() {
                 fun saveDeposits() {
                     val a = JSONArray()
                     deposits.forEach {
-                        a.put(JSONObject().put("member", it.member).put("date", it.date).put("amount", it.amount))
+                        a.put(JSONObject().put("member", it.member).put("date", it.date).put("amount", it.amount).put("period", it.period).put("fine", it.fine))
                     }
                     saveRecords("deposits", a)
                 }
@@ -150,7 +239,7 @@ class MainActivity : ComponentActivity() {
                     saveRecords("investments", a)
                 }
 
-                val totalDeposit = deposits.sumOf { it.amount }
+                val totalDeposit = deposits.sumOf { it.amount + it.fine }
                 val totalExpense = expenses.sumOf { it.amount }
                 val totalInvested = investments.sumOf { it.amount }
                 val totalReturned = investments.sumOf { it.returned }
@@ -311,7 +400,7 @@ class MainActivity : ComponentActivity() {
                             Text("সাম্প্রতিক জমা")
                             LazyColumn {
                                 items(deposits.toList().asReversed()) { d ->
-                                    Text("${d.date} | ${d.member} | ${money(d.amount)}")
+                                    Text("${d.date} | ${d.member} | ${money(d.amount)}" + if (d.fine > 0) " | জরিমানা ${money(d.fine)}" else "")
                                     HorizontalDivider()
                                 }
                             }
@@ -325,7 +414,7 @@ class MainActivity : ComponentActivity() {
                             LazyColumn {
                                 items(memberData.toList()) { m ->
                                     val paid = deposits.filter {
-                                        it.member == m && it.date.startsWith(reportYear)
+                                        it.member == m && it.period.startsWith(reportYear)
                                     }.sumOf { it.amount }
                                     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                         Column(Modifier.padding(12.dp)) {
@@ -405,7 +494,7 @@ class MainActivity : ComponentActivity() {
                             Text("বার্ষিক রিপোর্ট", style = MaterialTheme.typography.titleLarge)
                             OutlinedTextField(reportYear, { reportYear = it },
                                 label = { Text("বছর (যেমন 2026)") })
-                            val yearDeposits = deposits.filter { it.date.startsWith(reportYear) }.sumOf { it.amount }
+                            val yearDeposits = deposits.filter { it.period.startsWith(reportYear) }.sumOf { it.amount + it.fine }
                             val yearExpenses = expenses.filter { it.date.startsWith(reportYear) }.sumOf { it.amount }
                             val yearInvestments = investments.filter { it.date.startsWith(reportYear) }.sumOf { it.amount }
                             val yearReturns = investments.filter { it.date.startsWith(reportYear) }.sumOf { it.returned }
@@ -427,8 +516,8 @@ class MainActivity : ComponentActivity() {
                             (1..12).forEach { month ->
                                 val monthText = "%02d".format(month)
                                 val sum = deposits.filter {
-                                    it.date.startsWith("$reportYear-$monthText")
-                                }.sumOf { it.amount }
+                                    it.period == "$reportYear-$monthText"
+                                }.sumOf { it.amount + it.fine }
                                 Text("$monthText মাস: ${money(sum)}")
                             }
                         }
