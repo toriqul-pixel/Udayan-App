@@ -65,6 +65,14 @@ class MainActivity : ComponentActivity() {
         val expenseData = loadRecords("expenses")
         val investmentData = loadRecords("investments")
 
+        if (expenseData.length() == 0) {
+            expenseData.put(JSONObject()
+                .put("title", "গরুর চিকিৎসা")
+                .put("date", "2026-10-12")
+                .put("amount", 720.0))
+            saveRecords("expenses", expenseData)
+        }
+
         fun saveMembers() {
             val a = JSONArray()
             memberData.forEach { a.put(it) }
