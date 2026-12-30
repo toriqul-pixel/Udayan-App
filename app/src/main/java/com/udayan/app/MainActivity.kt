@@ -10,141 +10,335 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class Deposit(val member: String, val date: String, val amount: Double)
+data class Expense(val title: String, val date: String, val amount: Double)
+data class Investment(val title: String, val date: String, val amount: Double, val returned: Double)
 
 class MainActivity : ComponentActivity() {
+
+    private val defaultMembers = listOf(
+        "Ashraful Islam",
+        "Imran Mahmud",
+        "Khairul Bashar",
+        "Rashed Shekh",
+        "Shariful Islam-1 Brimagura",
+        "Shariful Mridha-2 Jamalpur",
+        "A. Rahman",
+        "Toriqul Islam",
+        "Mubin Molla",
+        "Babu Kazi"
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val prefs = getSharedPreferences("udayan_members", MODE_PRIVATE)
+        val prefs = getSharedPreferences("udayan_data", MODE_PRIVATE)
 
-        val defaultMembers = listOf(
-            "Ashraful Islam",
-            "Imran Mahmud",
-            "Khairul Bashar",
-            "Rashed Shekh",
-            "Shariful Islam-1 Brimagura",
-            "Shariful Mridha-2 Jamalpur",
-            "A. Rahman",
-            "Toriqul Islam",
-            "Mubin Molla",
-            "Babu Kazi"
-        )
-
-        if (!prefs.getBoolean("members_initialized", false)) {
-            prefs.edit()
-                .putStringSet("members", defaultMembers.toSet())
-                .putBoolean("members_initialized", true)
-                .apply()
+        fun loadMembers(): MutableList<String> {
+            val saved = prefs.getString("members", null) ?: return defaultMembers.toMutableList()
+            return try {
+                val a = JSONArray(saved)
+                MutableList(a.length()) { a.getString(it) }
+            } catch (_: Exception) {
+                defaultMembers.toMutableList()
+            }
         }
+
+        fun loadRecords(key: String): JSONArray {
+            return try {
+                JSONArray(prefs.getString(key, "[]"))
+            } catch (_: Exception) {
+                JSONArray()
+            }
+        }
+
+        val memberData = loadMembers()
+        val depositData = loadRecords("deposits")
+        val expenseData = loadRecords("expenses")
+        val investmentData = loadRecords("investments")
+
+        fun saveMembers() {
+            val a = JSONArray()
+            memberData.forEach { a.put(it) }
+            prefs.edit().putString("members", a.toString()).apply()
+        }
+
+        fun saveRecords(key: String, a: JSONArray) {
+            prefs.edit().putString(key, a.toString()).apply()
+        }
+
+        fun money(value: Double) = "৳" + String.format(Locale.US, "%.2f", value)
+
+        fun dateNow() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        fun yearNow() = dateNow().take(4)
 
         setContent {
             MaterialTheme {
-                val members = remember {
-                    mutableStateListOf<String>().apply {
-                        addAll(
-                            prefs.getStringSet("members", emptySet())
-                                ?.toList()
-                                ?.sortedBy {
-                                    val index = defaultMembers.indexOf(it)
-                                    if (index < 0) 999 else index
-                                } ?: emptyList()
-                        )
+                var page by remember { mutableStateOf("home") }
+                var selectedMember by remember { mutableStateOf(memberData.firstOrNull() ?: "") }
+                var depositDate by remember { mutableStateOf(dateNow()) }
+                var depositAmount by remember { mutableStateOf("") }
+                var expenseTitle by remember { mutableStateOf("") }
+                var expenseDate by remember { mutableStateOf(dateNow()) }
+                var expenseAmount by remember { mutableStateOf("") }
+                var investTitle by remember { mutableStateOf("") }
+                var investDate by remember { mutableStateOf(dateNow()) }
+                var investAmount by remember { mutableStateOf("") }
+                var returnedAmount by remember { mutableStateOf("") }
+                var reportYear by remember { mutableStateOf(yearNow()) }
+                var message by remember { mutableStateOf("") }
+                var memberMenu by remember { mutableStateOf(false) }
+
+                val deposits = remember { mutableStateListOf<Deposit>().apply {
+                    for (i in 0 until depositData.length()) {
+                        val o = depositData.getJSONObject(i)
+                        add(Deposit(o.getString("member"), o.getString("date"), o.getDouble("amount")))
                     }
+                } }
+                val expenses = remember { mutableStateListOf<Expense>().apply {
+                    for (i in 0 until expenseData.length()) {
+                        val o = expenseData.getJSONObject(i)
+                        add(Expense(o.getString("title"), o.getString("date"), o.getDouble("amount")))
+                    }
+                } }
+                val investments = remember { mutableStateListOf<Investment>().apply {
+                    for (i in 0 until investmentData.length()) {
+                        val o = investmentData.getJSONObject(i)
+                        add(Investment(o.getString("title"), o.getString("date"), o.getDouble("amount"), o.getDouble("returned")))
+                    }
+                } }
+
+                fun saveDeposits() {
+                    val a = JSONArray()
+                    deposits.forEach {
+                        a.put(JSONObject().put("member", it.member).put("date", it.date).put("amount", it.amount))
+                    }
+                    saveRecords("deposits", a)
                 }
 
-                var name by remember { mutableStateOf("") }
+                fun saveExpenses() {
+                    val a = JSONArray()
+                    expenses.forEach {
+                        a.put(JSONObject().put("title", it.title).put("date", it.date).put("amount", it.amount))
+                    }
+                    saveRecords("expenses", a)
+                }
+
+                fun saveInvestments() {
+                    val a = JSONArray()
+                    investments.forEach {
+                        a.put(JSONObject().put("title", it.title).put("date", it.date)
+                            .put("amount", it.amount).put("returned", it.returned))
+                    }
+                    saveRecords("investments", a)
+                }
+
+                val totalDeposit = deposits.sumOf { it.amount }
+                val totalExpense = expenses.sumOf { it.amount }
+                val totalInvested = investments.sumOf { it.amount }
+                val totalReturned = investments.sumOf { it.returned }
+                val cashBalance = totalDeposit - totalExpense - totalInvested + totalReturned
 
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
+                    Modifier.fillMaxSize().padding(14.dp)
                 ) {
-                    Text(
-                        "উদয়ন",
-                        style = MaterialTheme.typography.headlineLarge
-                    )
+                    Text("উদয়ন", style = MaterialTheme.typography.headlineLarge)
+                    Text("আয়-ব্যয় ও সদস্য হিসাব")
+                    Spacer(Modifier.height(10.dp))
 
-                    Text("সদস্য ব্যবস্থাপনা")
-
-                    Spacer(Modifier.height(20.dp))
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("মোট সদস্য: ${members.size} জন")
-                            Text("মাসিক লক্ষ্য: ${members.size * 5000} টাকা")
-                            Text("১০ জনের পূর্ণ লক্ষ্য: ৫০,০০০ টাকা")
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("home" to "হোম", "deposit" to "চাঁদা",
+                            "members" to "সদস্য", "expense" to "খরচ",
+                            "investment" to "বিনিয়োগ", "report" to "রিপোর্ট").forEach { item ->
+                            TextButton(onClick = { page = item.first }) {
+                                Text(item.second)
+                            }
                         }
                     }
 
-                    Spacer(Modifier.height(20.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(10.dp))
 
-                    Text(
-                        "নতুন সদস্য যোগ করুন",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("সদস্যের নাম") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Button(
-                        onClick = {
-                            val newName = name.trim()
-
-                            if (
-                                newName.isNotEmpty() &&
-                                members.size < 10 &&
-                                members.none {
-                                    it.equals(newName, ignoreCase = true)
+                    when (page) {
+                        "home" -> {
+                            Text("ড্যাশবোর্ড", style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.height(12.dp))
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text("মোট সদস্য: ${memberData.size} জন")
+                                    Text("মাসিক চাঁদার লক্ষ্য: ${money(memberData.size * 5000.0)}")
+                                    Text("মোট চাঁদা জমা: ${money(totalDeposit)}")
+                                    Text("মোট খরচ: ${money(totalExpense)}")
+                                    Text("মোট বিনিয়োগ: ${money(totalInvested)}")
+                                    Text("বিনিয়োগ থেকে ফেরত: ${money(totalReturned)}")
+                                    Text("বর্তমান নগদ ব্যালেন্স: ${money(cashBalance)}")
                                 }
-                            ) {
-                                members.add(newName)
-
-                                prefs.edit()
-                                    .putStringSet(
-                                        "members",
-                                        members.toSet()
-                                    )
-                                    .apply()
-
-                                name = ""
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = name.isNotBlank() && members.size < 10
-                    ) {
-                        Text("সদস্য যোগ করুন")
-                    }
+                            Spacer(Modifier.height(12.dp))
+                            Text("মোট জমা ও খরচের তথ্য ফোনে সংরক্ষিত থাকবে।")
+                            Text("সদস্যদের মাসিক চাঁদা জনপ্রতি ৫,০০০ টাকা।")
+                        }
 
-                    Spacer(Modifier.height(16.dp))
-
-                    Text(
-                        "সদস্য তালিকা",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-
-                    LazyColumn {
-                        items(members) { member ->
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    horizontalArrangement =
-                                        Arrangement.SpaceBetween
-                                ) {
-                                    Text(member)
-                                    Text("৳৫,০০০")
+                        "deposit" -> {
+                            Text("চাঁদা জমা", style = MaterialTheme.typography.titleLarge)
+                            Text("সদস্য নির্বাচন করুন")
+                            Box {
+                                OutlinedButton(onClick = { memberMenu = true }) {
+                                    Text(selectedMember.ifBlank { "সদস্য নির্বাচন" })
                                 }
+                                DropdownMenu(expanded = memberMenu, onDismissRequest = { memberMenu = false }) {
+                                    memberData.forEach { m ->
+                                        DropdownMenuItem(text = { Text(m) }, onClick = {
+                                            selectedMember = m
+                                            memberMenu = false
+                                        })
+                                    }
+                                }
+                            }
+                            OutlinedTextField(depositDate, { depositDate = it },
+                                label = { Text("তারিখ (yyyy-MM-dd)") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(depositAmount, { depositAmount = it },
+                                label = { Text("টাকার পরিমাণ") }, modifier = Modifier.fillMaxWidth())
+                            Button(onClick = {
+                                val amount = depositAmount.toDoubleOrNull()
+                                if (selectedMember.isNotBlank() && amount != null && amount > 0 &&
+                                    depositDate.length == 10) {
+                                    deposits.add(Deposit(selectedMember, depositDate, amount))
+                                    saveDeposits()
+                                    depositAmount = ""
+                                    message = "চাঁদা জমা সংরক্ষণ হয়েছে"
+                                } else message = "সদস্য, সঠিক তারিখ ও টাকার পরিমাণ দিন"
+                            }, modifier = Modifier.fillMaxWidth()) { Text("জমা সংরক্ষণ") }
+                            Text(message)
+                            Spacer(Modifier.height(8.dp))
+                            Text("সাম্প্রতিক জমা")
+                            LazyColumn {
+                                items(deposits.toList().asReversed()) { d ->
+                                    Text("${d.date} | ${d.member} | ${money(d.amount)}")
+                                    HorizontalDivider()
+                                }
+                            }
+                        }
+
+                        "members" -> {
+                            Text("সদস্যের ব্যালেন্স", style = MaterialTheme.typography.titleLarge)
+                            Text("বছর: $reportYear")
+                            OutlinedTextField(reportYear, { reportYear = it },
+                                label = { Text("রিপোর্টের বছর (যেমন 2026)") })
+                            LazyColumn {
+                                items(memberData.toList()) { m ->
+                                    val paid = deposits.filter {
+                                        it.member == m && it.date.startsWith(reportYear)
+                                    }.sumOf { it.amount }
+                                    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Column(Modifier.padding(12.dp)) {
+                                            Text(m, style = MaterialTheme.typography.titleMedium)
+                                            Text("এই বছরে জমা: ${money(paid)}")
+                                            Text("বার্ষিক চাঁদা: ${money(60000.0)}")
+                                            Text("বকেয়া: ${money((60000.0 - paid).coerceAtLeast(0.0))}")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        "expense" -> {
+                            Text("খরচের হিসাব", style = MaterialTheme.typography.titleLarge)
+                            OutlinedTextField(expenseTitle, { expenseTitle = it },
+                                label = { Text("খরচের বিবরণ") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(expenseDate, { expenseDate = it },
+                                label = { Text("তারিখ (yyyy-MM-dd)") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(expenseAmount, { expenseAmount = it },
+                                label = { Text("টাকার পরিমাণ") }, modifier = Modifier.fillMaxWidth())
+                            Button(onClick = {
+                                val amount = expenseAmount.toDoubleOrNull()
+                                if (expenseTitle.isNotBlank() && amount != null && amount > 0 &&
+                                    expenseDate.length == 10) {
+                                    expenses.add(Expense(expenseTitle.trim(), expenseDate, amount))
+                                    saveExpenses()
+                                    expenseTitle = ""
+                                    expenseAmount = ""
+                                    message = "খরচ সংরক্ষণ হয়েছে"
+                                } else message = "সঠিক বিবরণ, তারিখ ও পরিমাণ দিন"
+                            }, modifier = Modifier.fillMaxWidth()) { Text("খরচ সংরক্ষণ") }
+                            Text(message)
+                            LazyColumn {
+                                items(expenses.toList().asReversed()) { e ->
+                                    Text("${e.date} | ${e.title} | ${money(e.amount)}")
+                                    HorizontalDivider()
+                                }
+                            }
+                        }
+
+                        "investment" -> {
+                            Text("বিনিয়োগের হিসাব", style = MaterialTheme.typography.titleLarge)
+                            OutlinedTextField(investTitle, { investTitle = it },
+                                label = { Text("বিনিয়োগের বিবরণ") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(investDate, { investDate = it },
+                                label = { Text("তারিখ (yyyy-MM-dd)") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(investAmount, { investAmount = it },
+                                label = { Text("বিনিয়োগের পরিমাণ") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(returnedAmount, { returnedAmount = it },
+                                label = { Text("ফেরত/বিক্রির মোট টাকা") }, modifier = Modifier.fillMaxWidth())
+                            Button(onClick = {
+                                val amount = investAmount.toDoubleOrNull()
+                                val returned = returnedAmount.toDoubleOrNull() ?: 0.0
+                                if (investTitle.isNotBlank() && amount != null && amount > 0 &&
+                                    returned >= 0 && investDate.length == 10) {
+                                    investments.add(Investment(investTitle.trim(), investDate, amount, returned))
+                                    saveInvestments()
+                                    investTitle = ""
+                                    investAmount = ""
+                                    returnedAmount = ""
+                                    message = "বিনিয়োগ সংরক্ষণ হয়েছে"
+                                } else message = "সঠিক বিবরণ, তারিখ ও পরিমাণ দিন"
+                            }, modifier = Modifier.fillMaxWidth()) { Text("বিনিয়োগ সংরক্ষণ") }
+                            Text(message)
+                            LazyColumn {
+                                items(investments.toList().asReversed()) { inv ->
+                                    Text("${inv.date} | ${inv.title}")
+                                    Text("বিনিয়োগ: ${money(inv.amount)} | ফেরত: ${money(inv.returned)}")
+                                    Text("লাভ/ক্ষতি: ${money(inv.returned - inv.amount)}")
+                                    HorizontalDivider()
+                                }
+                            }
+                        }
+
+                        "report" -> {
+                            Text("বার্ষিক রিপোর্ট", style = MaterialTheme.typography.titleLarge)
+                            OutlinedTextField(reportYear, { reportYear = it },
+                                label = { Text("বছর (যেমন 2026)") })
+                            val yearDeposits = deposits.filter { it.date.startsWith(reportYear) }.sumOf { it.amount }
+                            val yearExpenses = expenses.filter { it.date.startsWith(reportYear) }.sumOf { it.amount }
+                            val yearInvestments = investments.filter { it.date.startsWith(reportYear) }.sumOf { it.amount }
+                            val yearReturns = investments.filter { it.date.startsWith(reportYear) }.sumOf { it.returned }
+                            val yearProfit = yearReturns - yearInvestments
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text("$reportYear সালের হিসাব")
+                                    Text("মোট চাঁদা: ${money(yearDeposits)}")
+                                    Text("মোট খরচ: ${money(yearExpenses)}")
+                                    Text("বিনিয়োগ: ${money(yearInvestments)}")
+                                    Text("বিনিয়োগ থেকে ফেরত: ${money(yearReturns)}")
+                                    Text("বিনিয়োগের লাভ/ক্ষতি: ${money(yearProfit)}")
+                                    Text("বছরের নগদ উদ্বৃত্ত: ${money(yearDeposits - yearExpenses - yearInvestments + yearReturns)}")
+                                    Text("১০ জনের বার্ষিক চাঁদার লক্ষ্য: ${money(memberData.size * 60000.0)}")
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text("মাসভিত্তিক চাঁদা")
+                            (1..12).forEach { month ->
+                                val monthText = "%02d".format(month)
+                                val sum = deposits.filter {
+                                    it.date.startsWith("$reportYear-$monthText")
+                                }.sumOf { it.amount }
+                                Text("$monthText মাস: ${money(sum)}")
                             }
                         }
                     }
