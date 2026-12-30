@@ -11,20 +11,48 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-data class Member(
-    val name: String
-)
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val prefs = getSharedPreferences("udayan_members", MODE_PRIVATE)
+
+        val defaultMembers = listOf(
+            "Ashraful Islam",
+            "Imran Mahmud",
+            "Khairul Bashar",
+            "Rashed Shekh",
+            "Shariful Islam-1 Brimagura",
+            "Shariful Mridha-2 Jamalpur",
+            "A. Rahman",
+            "Toriqul Islam",
+            "Mubin Molla",
+            "Babu Kazi"
+        )
+
+        if (!prefs.getBoolean("members_initialized", false)) {
+            prefs.edit()
+                .putStringSet("members", defaultMembers.toSet())
+                .putBoolean("members_initialized", true)
+                .apply()
+        }
+
         setContent {
             MaterialTheme {
-                var name by remember { mutableStateOf("") }
                 val members = remember {
-                    mutableStateListOf<Member>()
+                    mutableStateListOf<String>().apply {
+                        addAll(
+                            prefs.getStringSet("members", emptySet())
+                                ?.toList()
+                                ?.sortedBy {
+                                    val index = defaultMembers.indexOf(it)
+                                    if (index < 0) 999 else index
+                                } ?: emptyList()
+                        )
+                    }
                 }
+
+                var name by remember { mutableStateOf("") }
 
                 Column(
                     modifier = Modifier
@@ -66,8 +94,24 @@ class MainActivity : ComponentActivity() {
 
                     Button(
                         onClick = {
-                            if (name.isNotBlank() && members.size < 10) {
-                                members.add(Member(name.trim()))
+                            val newName = name.trim()
+
+                            if (
+                                newName.isNotEmpty() &&
+                                members.size < 10 &&
+                                members.none {
+                                    it.equals(newName, ignoreCase = true)
+                                }
+                            ) {
+                                members.add(newName)
+
+                                prefs.edit()
+                                    .putStringSet(
+                                        "members",
+                                        members.toSet()
+                                    )
+                                    .apply()
+
                                 name = ""
                             }
                         },
@@ -98,7 +142,7 @@ class MainActivity : ComponentActivity() {
                                     horizontalArrangement =
                                         Arrangement.SpaceBetween
                                 ) {
-                                    Text(member.name)
+                                    Text(member)
                                     Text("৳৫,০০০")
                                 }
                             }
