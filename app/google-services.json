@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "120709047314",
+    "project_id": "udayan-organization",
+    "storage_bucket": "udayan-organization.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:120709047314:android:5f0903da2bee55da8624cb",
+        "android_client_info": {
+          "package_name": "com.udayan.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBhdlpXabuTDqfuzQpRCudgscL4lLiPlGw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
