@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -80,6 +82,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme {
+                val auth = remember { FirebaseAuth.getInstance() }
+                val db = remember { FirebaseFirestore.getInstance() }
+                val adminUid = "d8zGZHDZj4ed8k9AkYVxHskrDPz2"
+                var currentUser by remember { mutableStateOf(auth.currentUser) }
+                var isAdmin by remember { mutableStateOf(auth.currentUser?.uid == adminUid) }
+                var authLoading by remember { mutableStateOf(false) }
+                var loginEmail by remember { mutableStateOf("") }
+                var loginPassword by remember { mutableStateOf("") }
+                var authMessage by remember { mutableStateOf("") }
                 var page by remember { mutableStateOf("home") }
                 var selectedMember by remember { mutableStateOf(memberData.firstOrNull() ?: "") }
                 var depositDate by remember { mutableStateOf(dateNow()) }
@@ -145,17 +156,97 @@ class MainActivity : ComponentActivity() {
                 val totalReturned = investments.sumOf { it.returned }
                 val cashBalance = totalDeposit - totalExpense - totalInvested + totalReturned
 
+                if (currentUser == null) {
+                    Column(
+                        Modifier.fillMaxSize().padding(24.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("উদয়ন", style = MaterialTheme.typography.headlineLarge)
+                        Text("সদস্য লগইন", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(16.dp))
+                        OutlinedTextField(
+                            value = loginEmail,
+                            onValueChange = { loginEmail = it },
+                            label = { Text("Gmail ঠিকানা") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = loginPassword,
+                            onValueChange = { loginPassword = it },
+                            label = { Text("পাসওয়ার্ড") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = {
+                                if (loginEmail.isBlank() || loginPassword.isBlank()) {
+                                    authMessage = "Gmail ও পাসওয়ার্ড দিন"
+                                } else {
+                                    authLoading = true
+                                    authMessage = ""
+                                    auth.signInWithEmailAndPassword(loginEmail.trim(), loginPassword)
+                                        .addOnCompleteListener { task ->
+                                            authLoading = false
+                                            if (task.isSuccessful) {
+                                                val user = auth.currentUser
+                                                if (user?.uid == adminUid) {
+                                                    isAdmin = true
+                                                    currentUser = user
+                                                    authMessage = ""
+                                                } else if (user != null) {
+                                                    db.collection("users").document(user.uid).get()
+                                                        .addOnSuccessListener { doc ->
+                                                            if (doc.getBoolean("active") == true) {
+                                                                isAdmin = false
+                                                                currentUser = user
+                                                                authMessage = ""
+                                                            } else {
+                                                                auth.signOut()
+                                                                authMessage = "আপনার অ্যাকাউন্ট এখনো অনুমোদিত নয়"
+                                                            }
+                                                        }
+                                                        .addOnFailureListener {
+                                                            auth.signOut()
+                                                            authMessage = "সদস্য অনুমতি যাচাই করা যায়নি"
+                                                        }
+                                                } else {
+                                                    authMessage = "লগইন করা যায়নি"
+                                                }
+                                            } else {
+                                                authMessage = "লগইন ব্যর্থ: Gmail বা পাসওয়ার্ড পরীক্ষা করুন"
+                                            }
+                                        }
+                                }
+                            },
+                            enabled = !authLoading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (authLoading) "অপেক্ষা করুন..." else "লগইন")
+                        }
+                        if (authMessage.isNotBlank()) Text(authMessage)
+                    }
+                } else {
                 Column(
                     Modifier.fillMaxSize().padding(14.dp)
                 ) {
                     Text("উদয়ন", style = MaterialTheme.typography.headlineLarge)
+                    Text(if (isAdmin) "Admin অ্যাকাউন্ট" else "সদস্য অ্যাকাউন্ট — শুধু দেখার অনুমতি")
+                    TextButton(onClick = {
+                        auth.signOut()
+                        currentUser = null
+                        isAdmin = false
+                        page = "home"
+                    }) { Text("লগআউট") }
                     Text("আয়-ব্যয় ও সদস্য হিসাব")
                     Spacer(Modifier.height(10.dp))
 
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        listOf("home" to "হোম", "deposit" to "চাঁদা",
+                        (if (isAdmin) listOf("home" to "হোম", "deposit" to "চাঁদা",
                             "members" to "সদস্য", "expense" to "খরচ",
-                            "investment" to "বিনিয়োগ", "report" to "রিপোর্ট").forEach { item ->
+                            "investment" to "বিনিয়োগ", "report" to "রিপোর্ট")
+                         else listOf("home" to "হোম", "members" to "সদস্য", "report" to "রিপোর্ট")).forEach { item ->
                             TextButton(onClick = { page = item.first }) {
                                 Text(item.second)
                             }
@@ -342,6 +433,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
                 }
             }
         }
