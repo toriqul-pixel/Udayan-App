@@ -14,6 +14,8 @@ import android.provider.MediaStore
 import android.widget.Toast
 import java.io.IOException
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import android.util.Base64
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -345,6 +348,33 @@ class MainActivity : ComponentActivity() {
                 var reportYear by remember { mutableStateOf(yearNow()) }
                 var message by remember { mutableStateOf("") }
                 var memberMenu by remember { mutableStateOf(false) }
+                var documentTarget by remember { mutableStateOf(memberData.firstOrNull() ?: "") }
+                var documentUploader by remember { mutableStateOf("") }
+                var selectedDocumentBytes by remember { mutableStateOf<ByteArray?>(null) }
+                var selectedDocumentName by remember { mutableStateOf("") }
+                var selectedDocumentMime by remember { mutableStateOf("application/octet-stream") }
+                var documentMessage by remember { mutableStateOf("") }
+                var documentBusy by remember { mutableStateOf(false) }
+                var targetMenu by remember { mutableStateOf(false) }
+                var pendingDocuments by remember { mutableStateOf(listOf<Map<String, Any>>()) }
+                var approvedDocuments by remember { mutableStateOf(listOf<Map<String, Any>>()) }
+                val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) {
+                        try {
+                            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            if (bytes == null) documentMessage = "ফাইল পড়া যায়নি"
+                            else if (bytes.size > 450 * 1024) {
+                                selectedDocumentBytes = null
+                                documentMessage = "ফাইল ৪৫০ KB-এর বেশি। ছোট PDF বা ছবি নির্বাচন করুন।"
+                            } else {
+                                selectedDocumentBytes = bytes
+                                selectedDocumentName = uri.lastPathSegment?.substringAfterLast('/')?.take(100) ?: "document"
+                                selectedDocumentMime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                                documentMessage = "ফাইল নির্বাচন হয়েছে: $selectedDocumentName"
+                            }
+                        } catch (e: Exception) { documentMessage = "ফাইল পড়তে সমস্যা: ${e.localizedMessage}" }
+                    }
+                }
 
                 val deposits = remember { mutableStateListOf<Deposit>().apply {
                     for (i in 0 until depositData.length()) {
@@ -585,6 +615,13 @@ class MainActivity : ComponentActivity() {
                                 saveRecords("memberProfiles", localProfiles)
                             }
                         } else null
+                        val approvedRegistration = db.collection("memberDocuments").addSnapshotListener { snapshot, error ->
+                            if (error == null && snapshot != null) approvedDocuments = snapshot.documents.mapNotNull { doc -> doc.data?.plus("id" to doc.id) }
+                        }
+                        val pendingRegistration = if (isAdmin) db.collection("documentSubmissions").whereEqualTo("status", "pending")
+                            .addSnapshotListener { snapshot, error ->
+                                if (error == null && snapshot != null) pendingDocuments = snapshot.documents.mapNotNull { doc -> doc.data?.plus("id" to doc.id) }
+                            } else null
                         val commentRegistration = db.collection("comments").orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING).limit(100)
                             .addSnapshotListener { snapshot, error ->
                                 if (error == null && snapshot != null) {
@@ -595,7 +632,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                        onDispose { registration.remove(); commentRegistration.remove(); profileRegistration?.remove() }
+                        onDispose { registration.remove(); commentRegistration.remove(); profileRegistration?.remove(); approvedRegistration.remove(); pendingRegistration?.remove() }
                     }
                 }
 
@@ -743,9 +780,9 @@ class MainActivity : ComponentActivity() {
 
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         (if (isAdmin) listOf("home" to "হোম", "deposit" to "চাঁদা", "fines" to "জরিমানা",
-                            "members" to "সদস্য", "profile" to "প্রোফাইল", "expense" to "খরচ", "settings" to "সেটিংস",
+                            "members" to "সদস্য", "profile" to "প্রোফাইল", "documents" to "ডকুমেন্ট", "expense" to "খরচ", "settings" to "সেটিংস",
                             "investment" to "বিনিয়োগ", "trade" to "ক্রয়-বিক্রয়", "report" to "রিপোর্ট")
-                         else listOf("home" to "হোম", "members" to "সদস্য", "profile" to "প্রোফাইল", "report" to "রিপোর্ট")).forEach { item ->
+                         else listOf("home" to "হোম", "members" to "সদস্য", "profile" to "প্রোফাইল", "documents" to "ডকুমেন্ট", "report" to "রিপোর্ট")).forEach { item ->
                             TextButton(onClick = { page = item.first }) {
                                 Text(item.second)
                             }
