@@ -371,6 +371,8 @@ class MainActivity : ComponentActivity() {
                 var selectedDocumentMime by remember { mutableStateOf("application/octet-stream") }
                 var documentMessage by remember { mutableStateOf("") }
                 var documentBusy by remember { mutableStateOf(false) }
+                var driveDocumentName by remember { mutableStateOf("") }
+                var driveDocumentUrl by remember { mutableStateOf("") }
                 var targetMenu by remember { mutableStateOf(false) }
                 var pendingDocuments by remember { mutableStateOf(listOf<Map<String, Any>>()) }
                 var approvedDocuments by remember { mutableStateOf(listOf<Map<String, Any>>()) }
@@ -1102,6 +1104,33 @@ class MainActivity : ComponentActivity() {
                             }, enabled = !documentBusy, modifier = Modifier.fillMaxWidth()) { Text(if (documentBusy) "জমা হচ্ছে..." else "অনুমোদনের জন্য জমা দিন") }
                             if (documentMessage.isNotBlank()) Text(documentMessage)
                             if (isAdmin) {
+                                Text("Google Drive থেকে ডকুমেন্ট যুক্ত করুন", style = MaterialTheme.typography.titleMedium)
+                                Text("প্রথমে Drive-এ ফাইলটি অনুমোদিত ডকুমেন্ট ফোল্ডারে রাখুন এবং ফাইলের Share access ‘Anyone with the link — Viewer’ করুন।")
+                                OutlinedTextField(driveDocumentName, { driveDocumentName = it }, label = { Text("ডকুমেন্টের নাম") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(driveDocumentUrl, { driveDocumentUrl = it }, label = { Text("Google Drive শেয়ার লিংক") }, modifier = Modifier.fillMaxWidth())
+                                Button(onClick = {
+                                    val link = driveDocumentUrl.trim()
+                                    if (documentTarget.isBlank() || driveDocumentName.isBlank() || !link.startsWith("https://")) {
+                                        documentMessage = "সদস্য, ডকুমেন্টের নাম ও সঠিক https লিংক দিন"
+                                    } else {
+                                        val driveData = hashMapOf<String, Any>(
+                                            "targetMember" to documentTarget,
+                                            "uploader" to "Admin",
+                                            "fileName" to driveDocumentName.trim().take(100),
+                                            "mimeType" to "application/octet-stream",
+                                            "driveUrl" to link,
+                                            "createdAt" to System.currentTimeMillis(),
+                                            "status" to "approved"
+                                        )
+                                        db.collection("memberDocuments").add(driveData)
+                                            .addOnSuccessListener {
+                                                driveDocumentName = ""
+                                                driveDocumentUrl = ""
+                                                documentMessage = "Drive ডকুমেন্ট সদস্যের প্রোফাইলে যুক্ত হয়েছে"
+                                            }
+                                            .addOnFailureListener { documentMessage = "লিংক যুক্ত হয়নি: " + it.localizedMessage }
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Drive ডকুমেন্ট যুক্ত করুন") }
                                 Text("অনুমোদনের অপেক্ষায়", style = MaterialTheme.typography.titleMedium)
                                 if (pendingDocuments.isEmpty()) Text("নতুন কোনো ফাইল জমা নেই")
                                 pendingDocuments.forEach { item ->
@@ -1143,10 +1172,15 @@ class MainActivity : ComponentActivity() {
                                         Text("অনুমোদিত; সদস্যরা দেখতে পারবেন, পরিবর্তন করতে পারবেন না।")
                                         OutlinedButton(onClick = {
                                             try {
-                                                val saved = downloadMemberDocument(context, item["fileData"] as? String ?: "", item["fileName"] as? String ?: "document", item["mimeType"] as? String ?: "application/octet-stream")
-                                                Toast.makeText(context, "ডাউনলোড হয়েছে: " + saved, Toast.LENGTH_LONG).show()
-                                            } catch (e: Exception) { Toast.makeText(context, "ডাউনলোড ব্যর্থ: " + e.localizedMessage, Toast.LENGTH_LONG).show() }
-                                        }) { Text("ডাউনলোড") }
+                                                val driveUrl = item["driveUrl"] as? String
+                                                if (!driveUrl.isNullOrBlank()) {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(driveUrl)))
+                                                } else {
+                                                    val saved = downloadMemberDocument(context, item["fileData"] as? String ?: "", item["fileName"] as? String ?: "document", item["mimeType"] as? String ?: "application/octet-stream")
+                                                    Toast.makeText(context, "ডাউনলোড হয়েছে: " + saved, Toast.LENGTH_LONG).show()
+                                                }
+                                            } catch (e: Exception) { Toast.makeText(context, "ফাইল খোলা যায়নি: " + e.localizedMessage, Toast.LENGTH_LONG).show() }
+                                        }) { Text(if ((item["driveUrl"] as? String).isNullOrBlank()) "ডাউনলোড" else "Drive-এ দেখুন") }
                                         HorizontalDivider()
                                     }
                                 }
