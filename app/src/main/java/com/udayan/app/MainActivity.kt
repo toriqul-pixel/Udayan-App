@@ -135,6 +135,22 @@ private fun exportTradeReceipt(context: Context, record: TradeRecord): String {
     } finally { pdf.close() }
 }
 
+
+private fun downloadMemberDocument(context: Context, encoded: String, fileName: String, mimeType: String): String {
+    val bytes = Base64.decode(encoded, Base64.DEFAULT)
+    val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(90).ifBlank { "udayan_document" }
+    val values = ContentValues().apply {
+        put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+        put(MediaStore.Downloads.MIME_TYPE, mimeType)
+        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+    }
+    val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        ?: throw IOException("ডাউনলোড তৈরি হয়নি")
+    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+        ?: throw IOException("ফাইল লেখা যায়নি")
+    return safeName
+}
+
 class MainActivity : ComponentActivity() {
 
     private val defaultMembers = listOf(
@@ -1098,6 +1114,12 @@ class MainActivity : ComponentActivity() {
                                             Text("$target — $fileName", style = MaterialTheme.typography.titleSmall)
                                             Text("জমাদানকারী: $uploader")
                                             Text("ফাইলের ডেটা সংরক্ষিত; অনুমোদনের আগে সাধারণ সদস্যদের কাছে প্রকাশিত নয়।")
+                                            OutlinedButton(onClick = {
+                                                try {
+                                                    val saved = downloadMemberDocument(context, item["fileData"] as? String ?: "", fileName, item["mimeType"] as? String ?: "application/octet-stream")
+                                                    Toast.makeText(context, "যাচাইয়ের জন্য ডাউনলোড: " + saved, Toast.LENGTH_LONG).show()
+                                                } catch (e: Exception) { Toast.makeText(context, "ডাউনলোড ব্যর্থ: " + e.localizedMessage, Toast.LENGTH_LONG).show() }
+                                            }) { Text("ফাইল যাচাইয়ের জন্য ডাউনলোড") }
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Button(onClick = {
                                                     val publicData = item.filterKeys { it != "id" }.toMutableMap()
@@ -1119,6 +1141,12 @@ class MainActivity : ComponentActivity() {
                                     docs.forEach { item ->
                                         Text((item["fileName"] as? String ?: "ডকুমেন্ট") + " — জমা দিয়েছেন: " + (item["uploader"] as? String ?: ""))
                                         Text("অনুমোদিত; সদস্যরা দেখতে পারবেন, পরিবর্তন করতে পারবেন না।")
+                                        OutlinedButton(onClick = {
+                                            try {
+                                                val saved = downloadMemberDocument(context, item["fileData"] as? String ?: "", item["fileName"] as? String ?: "document", item["mimeType"] as? String ?: "application/octet-stream")
+                                                Toast.makeText(context, "ডাউনলোড হয়েছে: " + saved, Toast.LENGTH_LONG).show()
+                                            } catch (e: Exception) { Toast.makeText(context, "ডাউনলোড ব্যর্থ: " + e.localizedMessage, Toast.LENGTH_LONG).show() }
+                                        }) { Text("ডাউনলোড") }
                                         HorizontalDivider()
                                     }
                                 }
