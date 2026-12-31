@@ -37,6 +37,8 @@ import java.util.Locale
 data class Deposit(val member: String, val date: String, val amount: Double, val period: String = date.take(7), val fine: Double = 0.0)
 data class Expense(val title: String, val date: String, val amount: Double)
 data class Investment(val title: String, val date: String, val amount: Double, val returned: Double)
+data class FineCharge(val member: String, val date: String, val reason: String, val amount: Double)
+data class FinePayment(val member: String, val date: String, val amount: Double)
 
 
 private fun exportAnnualPdf(context: Context, year: String, members: List<String>, deposits: List<Deposit>, expenses: List<Expense>, investments: List<Investment>): String? {
@@ -127,6 +129,8 @@ class MainActivity : ComponentActivity() {
         val depositData = loadRecords("deposits")
         val expenseData = loadRecords("expenses")
         val investmentData = loadRecords("investments")
+        val fineChargeData = loadRecords("fineCharges")
+        val finePaymentData = loadRecords("finePayments")
 
         fun saveMembers() {
             val a = JSONArray()
@@ -267,6 +271,9 @@ class MainActivity : ComponentActivity() {
                 var investDate by remember { mutableStateOf(dateNow()) }
                 var investAmount by remember { mutableStateOf("") }
                 var returnedAmount by remember { mutableStateOf("") }
+                var fineReason by remember { mutableStateOf("") }
+                var fineAmount by remember { mutableStateOf("") }
+                var finePaymentAmount by remember { mutableStateOf("") }
                 var reportYear by remember { mutableStateOf(yearNow()) }
                 var message by remember { mutableStateOf("") }
                 var memberMenu by remember { mutableStateOf(false) }
@@ -289,6 +296,18 @@ class MainActivity : ComponentActivity() {
                         add(Investment(o.getString("title"), o.getString("date"), o.getDouble("amount"), o.getDouble("returned")))
                     }
                 } }
+                val fineCharges = remember { mutableStateListOf<FineCharge>().apply {
+                    for (i in 0 until fineChargeData.length()) {
+                        val o = fineChargeData.getJSONObject(i)
+                        add(FineCharge(o.getString("member"), o.getString("date"), o.optString("reason", ""), o.getDouble("amount")))
+                    }
+                } }
+                val finePayments = remember { mutableStateListOf<FinePayment>().apply {
+                    for (i in 0 until finePaymentData.length()) {
+                        val o = finePaymentData.getJSONObject(i)
+                        add(FinePayment(o.getString("member"), o.getString("date"), o.getDouble("amount")))
+                    }
+                } }
 
                 fun syncToCloud() {
                     if (!isAdmin || currentUser == null) return
@@ -304,6 +323,12 @@ class MainActivity : ComponentActivity() {
                         "investments" to investments.map {
                             mapOf("title" to it.title, "date" to it.date, "amount" to it.amount,
                                 "returned" to it.returned)
+                        },
+                        "fineCharges" to fineCharges.map {
+                            mapOf("member" to it.member, "date" to it.date, "reason" to it.reason, "amount" to it.amount)
+                        },
+                        "finePayments" to finePayments.map {
+                            mapOf("member" to it.member, "date" to it.date, "amount" to it.amount)
                         }
                     )
                     db.collection("appData").document("ledger").set(cloudData)
@@ -335,6 +360,16 @@ class MainActivity : ComponentActivity() {
                             .put("amount", it.amount).put("returned", it.returned))
                     }
                     saveRecords("investments", a)
+                    syncToCloud()
+                }
+
+                fun saveFines() {
+                    val charges = JSONArray()
+                    fineCharges.forEach { charges.put(JSONObject().put("member", it.member).put("date", it.date).put("reason", it.reason).put("amount", it.amount)) }
+                    saveRecords("fineCharges", charges)
+                    val payments = JSONArray()
+                    finePayments.forEach { payments.put(JSONObject().put("member", it.member).put("date", it.date).put("amount", it.amount)) }
+                    saveRecords("finePayments", payments)
                     syncToCloud()
                 }
 
@@ -381,6 +416,22 @@ class MainActivity : ComponentActivity() {
                                         investments.add(Investment(title, date, amount,
                                             (data["returned"] as? Number)?.toDouble() ?: 0.0))
                                     }
+                                    fineCharges.clear()
+                                    (snapshot.get("fineCharges") as? List<*>)?.forEach { item ->
+                                        val data = item as? Map<*, *> ?: return@forEach
+                                        val member = data["member"] as? String ?: return@forEach
+                                        val date = data["date"] as? String ?: return@forEach
+                                        val amount = (data["amount"] as? Number)?.toDouble() ?: return@forEach
+                                        fineCharges.add(FineCharge(member, date, data["reason"] as? String ?: "", amount))
+                                    }
+                                    finePayments.clear()
+                                    (snapshot.get("finePayments") as? List<*>)?.forEach { item ->
+                                        val data = item as? Map<*, *> ?: return@forEach
+                                        val member = data["member"] as? String ?: return@forEach
+                                        val date = data["date"] as? String ?: return@forEach
+                                        val amount = (data["amount"] as? Number)?.toDouble() ?: return@forEach
+                                        finePayments.add(FinePayment(member, date, amount))
+                                    }
 
                                     val localDeposits = JSONArray()
                                     deposits.forEach { d ->
@@ -400,6 +451,12 @@ class MainActivity : ComponentActivity() {
                                             .put("amount", inv.amount).put("returned", inv.returned))
                                     }
                                     saveRecords("investments", localInvestments)
+                                    val localFineCharges = JSONArray()
+                                    fineCharges.forEach { f -> localFineCharges.put(JSONObject().put("member", f.member).put("date", f.date).put("reason", f.reason).put("amount", f.amount)) }
+                                    saveRecords("fineCharges", localFineCharges)
+                                    val localFinePayments = JSONArray()
+                                    finePayments.forEach { f -> localFinePayments.put(JSONObject().put("member", f.member).put("date", f.date).put("amount", f.amount)) }
+                                    saveRecords("finePayments", localFinePayments)
                                 } else if (snapshot != null && isAdmin) {
                                     syncToCloud()
                                 }
@@ -419,10 +476,13 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val totalDeposit = deposits.sumOf { it.amount + it.fine }
+                val totalFineCharged = fineCharges.sumOf { it.amount }
+                val totalFinePaid = finePayments.sumOf { it.amount }
+                val totalFineDue = (totalFineCharged - totalFinePaid).coerceAtLeast(0.0)
                 val totalExpense = expenses.sumOf { it.amount }
                 val totalInvested = investments.sumOf { it.amount }
                 val totalReturned = investments.sumOf { it.returned }
-                val cashBalance = totalDeposit - totalExpense - totalInvested + totalReturned
+                val cashBalance = totalDeposit + totalFinePaid - totalExpense - totalInvested + totalReturned
 
                 if (currentUser == null && !guestMode) {
                     Column(
@@ -526,7 +586,7 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(10.dp))
 
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        (if (isAdmin) listOf("home" to "হোম", "deposit" to "চাঁদা",
+                        (if (isAdmin) listOf("home" to "হোম", "deposit" to "চাঁদা", "fines" to "জরিমানা",
                             "members" to "সদস্য", "expense" to "খরচ",
                             "investment" to "বিনিয়োগ", "report" to "রিপোর্ট")
                          else listOf("home" to "হোম", "members" to "সদস্য", "report" to "রিপোর্ট")).forEach { item ->
@@ -548,6 +608,9 @@ class MainActivity : ComponentActivity() {
                                     Text("মোট সদস্য: ${memberData.size} জন")
                                     Text("মাসিক চাঁদার লক্ষ্য: ${money(memberData.size * 5000.0)}")
                                     Text("মোট চাঁদা জমা: ${money(totalDeposit)}")
+                                    Text("মোট জরিমানা ধার্য: ${money(totalFineCharged)}")
+                                    Text("জরিমানা আদায়: ${money(totalFinePaid)}")
+                                    Text("জরিমানা বাকি: ${money(totalFineDue)}")
                                     Text("মোট খরচ: ${money(totalExpense)}")
                                     Text("মোট বিনিয়োগ: ${money(totalInvested)}")
                                     Text("বিনিয়োগ থেকে ফেরত: ${money(totalReturned)}")
@@ -624,6 +687,53 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
+                        "fines" -> {
+                            Text("জরিমানা ব্যবস্থাপনা", style = MaterialTheme.typography.titleLarge)
+                            Text("সদস্য নির্বাচন করুন")
+                            Box {
+                                OutlinedButton(onClick = { memberMenu = true }) { Text(selectedMember.ifBlank { "সদস্য নির্বাচন" }) }
+                                DropdownMenu(expanded = memberMenu, onDismissRequest = { memberMenu = false }) {
+                                    memberData.forEach { m -> DropdownMenuItem(text = { Text(m) }, onClick = { selectedMember = m; memberMenu = false }) }
+                                }
+                            }
+                            OutlinedTextField(fineDate, { fineDate = it }, label = { Text("তারিখ (yyyy-MM-dd)") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(fineReason, { fineReason = it }, label = { Text("জরিমানার কারণ") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(fineAmount, { fineAmount = it }, label = { Text("জরিমানার পরিমাণ") }, modifier = Modifier.fillMaxWidth())
+                            Button(onClick = {
+                                val amount = fineAmount.toDoubleOrNull()
+                                if (selectedMember.isNotBlank() && fineReason.isNotBlank() && amount != null && amount > 0 && fineDate.length == 10) {
+                                    fineCharges.add(FineCharge(selectedMember, fineDate, fineReason.trim(), amount))
+                                    saveFines(); fineAmount = ""; fineReason = ""; message = "জরিমানা ধার্য সংরক্ষণ হয়েছে"
+                                } else message = "সদস্য, কারণ, সঠিক তারিখ ও পরিমাণ দিন"
+                            }, modifier = Modifier.fillMaxWidth()) { Text("জরিমানা ধার্য করুন") }
+                            Spacer(Modifier.height(12.dp))
+                            Text("জরিমানা আদায়", style = MaterialTheme.typography.titleMedium)
+                            val memberCharged = fineCharges.filter { it.member == selectedMember }.sumOf { it.amount }
+                            val memberPaid = finePayments.filter { it.member == selectedMember }.sumOf { it.amount }
+                            val memberDue = (memberCharged - memberPaid).coerceAtLeast(0.0)
+                            Text("$selectedMember — মোট ধার্য: ${money(memberCharged)} | আদায়: ${money(memberPaid)} | বাকি: ${money(memberDue)}")
+                            OutlinedTextField(finePaymentAmount, { finePaymentAmount = it }, label = { Text("আদায়ের পরিমাণ") }, modifier = Modifier.fillMaxWidth())
+                            Button(onClick = {
+                                val amount = finePaymentAmount.toDoubleOrNull()
+                                if (selectedMember.isNotBlank() && amount != null && amount > 0 && amount <= memberDue) {
+                                    finePayments.add(FinePayment(selectedMember, dateNow(), amount)); saveFines(); finePaymentAmount = ""; message = "জরিমানা আদায় সংরক্ষণ হয়েছে"
+                                } else message = if (memberDue <= 0) "এই সদস্যের কোনো জরিমানা বাকি নেই" else "সঠিক পরিমাণ দিন; বাকি জরিমানার বেশি আদায় দেখানো যাবে না"
+                            }, modifier = Modifier.fillMaxWidth()) { Text("জরিমানা আদায় সংরক্ষণ") }
+                            if (message.isNotBlank()) Text(message)
+                            Spacer(Modifier.height(12.dp))
+                            Text("সদস্যভিত্তিক জরিমানা হিসাব", style = MaterialTheme.typography.titleMedium)
+                            memberData.forEach { m ->
+                                val charged = fineCharges.filter { it.member == m }.sumOf { it.amount }
+                                val paid = finePayments.filter { it.member == m }.sumOf { it.amount }
+                                if (charged > 0 || paid > 0) Text("$m | ধার্য ${money(charged)} | আদায় ${money(paid)} | বাকি ${money((charged - paid).coerceAtLeast(0.0))}")
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text("জরিমানা ধার্যের তালিকা")
+                            fineCharges.asReversed().forEach { f -> Text("${f.date} | ${f.member} | ${f.reason} | ${money(f.amount)}") }
+                            Text("জরিমানা আদায়ের তালিকা")
+                            finePayments.asReversed().forEach { f -> Text("${f.date} | ${f.member} | ${money(f.amount)}") }
+                        }
+
                         "members" -> {
                             Text("সদস্যের ব্যালেন্স", style = MaterialTheme.typography.titleLarge)
                             Text("বছর: $reportYear")
@@ -640,6 +750,9 @@ class MainActivity : ComponentActivity() {
                                             Text("এই বছরে জমা: ${money(paid)}")
                                             Text("বার্ষিক চাঁদা: ${money(60000.0)}")
                                             Text("বকেয়া: ${money((60000.0 - paid).coerceAtLeast(0.0))}")
+                                            val chargedFine = fineCharges.filter { it.member == m && it.date.startsWith(reportYear) }.sumOf { it.amount }
+                                            val paidFine = finePayments.filter { it.member == m && it.date.startsWith(reportYear) }.sumOf { it.amount }
+                                            Text("জরিমানা ধার্য: ${money(chargedFine)} | আদায়: ${money(paidFine)} | বাকি: ${money((chargedFine - paidFine).coerceAtLeast(0.0))}")
                                         }
                                     }
                                 }
@@ -721,11 +834,16 @@ class MainActivity : ComponentActivity() {
                                 Column(Modifier.padding(16.dp)) {
                                     Text("$reportYear সালের হিসাব")
                                     Text("মোট চাঁদা: ${money(yearDeposits)}")
+                                    val yearFineCharged = fineCharges.filter { it.date.startsWith(reportYear) }.sumOf { it.amount }
+                                    val yearFinePaid = finePayments.filter { it.date.startsWith(reportYear) }.sumOf { it.amount }
+                                    Text("জরিমানা ধার্য: ${money(yearFineCharged)}")
+                                    Text("জরিমানা আদায়: ${money(yearFinePaid)}")
+                                    Text("জরিমানা বাকি (মোট): ${money((yearFineCharged - yearFinePaid).coerceAtLeast(0.0))}")
                                     Text("মোট খরচ: ${money(yearExpenses)}")
                                     Text("বিনিয়োগ: ${money(yearInvestments)}")
                                     Text("বিনিয়োগ থেকে ফেরত: ${money(yearReturns)}")
                                     Text("বিনিয়োগের লাভ/ক্ষতি: ${money(yearProfit)}")
-                                    Text("বছরের নগদ উদ্বৃত্ত: ${money(yearDeposits - yearExpenses - yearInvestments + yearReturns)}")
+                                    Text("বছরের নগদ উদ্বৃত্ত: ${money(yearDeposits + yearFinePaid - yearExpenses - yearInvestments + yearReturns)}")
                                     Text("১০ জনের বার্ষিক চাঁদার লক্ষ্য: ${money(memberData.size * 60000.0)}")
                                 }
                             }
