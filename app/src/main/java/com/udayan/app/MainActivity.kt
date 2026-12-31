@@ -19,6 +19,8 @@ import android.util.Base64
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.lazy.LazyColumn
@@ -778,7 +780,7 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                 Column(
-                    Modifier.fillMaxSize().padding(14.dp)
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)
                 ) {
                     Text("উদয়ন", style = MaterialTheme.typography.headlineLarge)
                     Text(if (isAdmin) "Admin অ্যাকাউন্ট" else "সদস্য — শুধু দেখার অনুমতি")
