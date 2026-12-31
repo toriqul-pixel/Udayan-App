@@ -620,7 +620,7 @@ class MainActivity : ComponentActivity() {
                                     syncToCloud()
                                 }
                             }
-                        val profileRegistration = if (isAdmin) db.collection("adminData").document("memberProfiles").addSnapshotListener { snapshot, error ->
+                        val profileRegistration = db.collection("adminData").document("memberProfiles").addSnapshotListener { snapshot, error ->
                             if (error == null && snapshot != null) {
                                 memberProfiles.clear()
                                 (snapshot.get("profiles") as? List<*>)?.forEach { item ->
@@ -632,7 +632,7 @@ class MainActivity : ComponentActivity() {
                                 memberProfiles.forEach { p -> localProfiles.put(JSONObject().put("member", p.member).put("fullName", p.fullName).put("phone", p.phone).put("address", p.address).put("memberNo", p.memberNo).put("joinDate", p.joinDate).put("bio", p.bio)) }
                                 saveRecords("memberProfiles", localProfiles)
                             }
-                        } else null
+                        }
                         val approvedRegistration = db.collection("memberDocuments").addSnapshotListener { snapshot, error ->
                             if (error == null && snapshot != null) approvedDocuments = snapshot.documents.mapNotNull { doc -> doc.data?.plus("id" to doc.id) }
                         }
@@ -802,8 +802,10 @@ class MainActivity : ComponentActivity() {
                         "expense" to "খরচ", "settings" to "সেটিংস", "investment" to "বিনিয়োগ",
                         "trade" to "ক্রয়-বিক্রয়", "report" to "রিপোর্ট"
                     ) else listOf(
-                        "home" to "হোম", "members" to "সদস্য", "profile" to "প্রোফাইল",
-                        "documents" to "ডকুমেন্ট", "report" to "রিপোর্ট"
+                        "home" to "হোম", "deposit" to "চাঁদা", "fines" to "জরিমানা",
+                        "members" to "সদস্য", "profile" to "প্রোফাইল", "documents" to "ডকুমেন্ট",
+                        "expense" to "খরচ", "settings" to "সেটিংস", "investment" to "বিনিয়োগ",
+                        "trade" to "ক্রয়-বিক্রয়", "report" to "রিপোর্ট"
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         menuItems.chunked(3).forEach { rowItems ->
@@ -902,6 +904,8 @@ class MainActivity : ComponentActivity() {
 
                         "deposit" -> {
                             Text("চাঁদা জমা", style = MaterialTheme.typography.titleLarge)
+if (isAdmin) {
+if (isAdmin) {
                             Text("সদস্য নির্বাচন করুন")
                             Box {
                                 OutlinedButton(onClick = { memberMenu = true }) {
@@ -932,6 +936,7 @@ class MainActivity : ComponentActivity() {
                             }, modifier = Modifier.fillMaxWidth()) { Text("জমা সংরক্ষণ") }
                             Text(message)
                             Spacer(Modifier.height(8.dp))
+}
                             Text("সাম্প্রতিক জমা")
                             deposits.toList().asReversed().forEach { d ->
                                 Text("${d.date} | ${d.member} | ${money(d.amount)}" + if (d.fine > 0) " | জরিমানা ${money(d.fine)}" else "")
@@ -973,6 +978,7 @@ class MainActivity : ComponentActivity() {
                             }, modifier = Modifier.fillMaxWidth()) { Text("জরিমানা আদায় সংরক্ষণ") }
                             if (message.isNotBlank()) Text(message)
                             Spacer(Modifier.height(12.dp))
+}
                             Text("সদস্যভিত্তিক জরিমানা হিসাব", style = MaterialTheme.typography.titleMedium)
                             memberData.forEach { m ->
                                 val charged = fineCharges.filter { it.member == m }.sumOf { it.amount }
@@ -988,6 +994,7 @@ class MainActivity : ComponentActivity() {
 
                         "trade" -> {
                             Text("ক্রয়-বিক্রয় ও রশিদ", style = MaterialTheme.typography.titleLarge)
+if (isAdmin) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { tradeType = "ক্রয়" }) { Text(if (tradeType == "ক্রয়") "✓ ক্রয়" else "ক্রয়") }
                                 OutlinedButton(onClick = { tradeType = "বিক্রয়" }) { Text(if (tradeType == "বিক্রয়") "✓ বিক্রয়" else "বিক্রয়") }
@@ -1013,6 +1020,7 @@ class MainActivity : ComponentActivity() {
                                     message = "হিসাব সংরক্ষিত হয়েছে। রশিদ নম্বর: $receiptNo"
                                 }
                             }, modifier = Modifier.fillMaxWidth()) { Text(if (tradeType == "ক্রয়") "ক্রয়ের হিসাব সংরক্ষণ" else "বিক্রয়ের হিসাব সংরক্ষণ") }
+}
                             Text("মোট ক্রয়: ${money(totalPurchases)} | মোট বিক্রয়: ${money(totalSales)}")
                             if (message.isNotBlank()) Text(message)
                             Text("সাম্প্রতিক ক্রয়-বিক্রয়", style = MaterialTheme.typography.titleMedium)
@@ -1083,10 +1091,10 @@ class MainActivity : ComponentActivity() {
                                     Column(Modifier.padding(12.dp)) {
                                         Text(p?.fullName?.ifBlank { m } ?: m, style = MaterialTheme.typography.titleMedium)
                                         if (!p?.memberNo.isNullOrBlank()) Text("সদস্য নম্বর: ${p?.memberNo}")
-                                        if (isAdmin && !p?.phone.isNullOrBlank()) Text("মোবাইল: ${p?.phone}")
-                                        if (isAdmin && !p?.address.isNullOrBlank()) Text("ঠিকানা: ${p?.address}")
-                                        if (isAdmin && !p?.joinDate.isNullOrBlank()) Text("যোগদানের তারিখ: ${p?.joinDate}")
-                                        if (isAdmin && !p?.bio.isNullOrBlank()) Text("পরিচিতি: ${p?.bio}")
+                                        if (!p?.phone.isNullOrBlank()) Text("মোবাইল: ${p?.phone}")
+                                        if (!p?.address.isNullOrBlank()) Text("ঠিকানা: ${p?.address}")
+                                        if (!p?.joinDate.isNullOrBlank()) Text("যোগদানের তারিখ: ${p?.joinDate}")
+                                        if (!p?.bio.isNullOrBlank()) Text("পরিচিতি: ${p?.bio}")
                                         if (p == null) Text("প্রোফাইলের তথ্য এখনো যোগ করা হয়নি")
                                     }
                                 }
@@ -1224,6 +1232,7 @@ class MainActivity : ComponentActivity() {
 
                         "expense" -> {
                             Text("খরচের হিসাব", style = MaterialTheme.typography.titleLarge)
+if (isAdmin) {
                             OutlinedTextField(expenseTitle, { expenseTitle = it },
                                 label = { Text("খরচের বিবরণ") }, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(expenseDate, { expenseDate = it },
@@ -1242,6 +1251,7 @@ class MainActivity : ComponentActivity() {
                                 } else message = "সঠিক বিবরণ, তারিখ ও পরিমাণ দিন"
                             }, modifier = Modifier.fillMaxWidth()) { Text("খরচ সংরক্ষণ") }
                             Text(message)
+}
                             expenses.toList().asReversed().forEach { e ->
                                 Text("${e.date} | ${e.title} | ${money(e.amount)}")
                                 HorizontalDivider()
@@ -1250,6 +1260,7 @@ class MainActivity : ComponentActivity() {
 
                         "investment" -> {
                             Text("বিনিয়োগের হিসাব", style = MaterialTheme.typography.titleLarge)
+if (isAdmin) {
                             OutlinedTextField(investTitle, { investTitle = it },
                                 label = { Text("বিনিয়োগের বিবরণ") }, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(investDate, { investDate = it },
@@ -1272,6 +1283,7 @@ class MainActivity : ComponentActivity() {
                                 } else message = "সঠিক বিবরণ, তারিখ ও পরিমাণ দিন"
                             }, modifier = Modifier.fillMaxWidth()) { Text("বিনিয়োগ সংরক্ষণ") }
                             Text(message)
+}
                             investments.toList().asReversed().forEach { inv ->
                                 Text("${inv.date} | ${inv.title}")
                                 Text("বিনিয়োগ: ${money(inv.amount)} | ফেরত: ${money(inv.returned)}")
