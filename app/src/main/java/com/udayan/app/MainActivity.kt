@@ -2,6 +2,8 @@ package com.udayan.app
 
 import android.os.Bundle
 import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
 import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -245,6 +247,10 @@ class MainActivity : ComponentActivity() {
                 val db = remember { FirebaseFirestore.getInstance() }
                 val adminUid = "d8zGZHDZj4ed8k9AkYVxHskrDPz2"
                 var currentUser by remember { mutableStateOf(auth.currentUser) }
+                var guestMode by remember { mutableStateOf(false) }
+                var commentName by remember { mutableStateOf("") }
+                var commentText by remember { mutableStateOf("") }
+                var comments by remember { mutableStateOf(listOf<Pair<String, String>>()) }
                 var isAdmin by remember { mutableStateOf(auth.currentUser?.uid == adminUid) }
                 var authLoading by remember { mutableStateOf(false) }
                 var loginEmail by remember { mutableStateOf("") }
@@ -332,8 +338,8 @@ class MainActivity : ComponentActivity() {
                     syncToCloud()
                 }
 
-                DisposableEffect(currentUser?.uid, isAdmin) {
-                    if (currentUser == null) {
+                DisposableEffect(currentUser?.uid, isAdmin, guestMode) {
+                    if (currentUser == null && !guestMode) {
                         onDispose { }
                     } else {
                         val registration = db.collection("appData").document("ledger")
@@ -398,7 +404,17 @@ class MainActivity : ComponentActivity() {
                                     syncToCloud()
                                 }
                             }
-                        onDispose { registration.remove() }
+                        val commentRegistration = db.collection("comments").orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING).limit(100)
+                            .addSnapshotListener { snapshot, error ->
+                                if (error == null && snapshot != null) {
+                                    comments = snapshot.documents.mapNotNull { doc ->
+                                        val name = doc.getString("name") ?: return@mapNotNull null
+                                        val body = doc.getString("text") ?: return@mapNotNull null
+                                        name to body
+                                    }
+                                }
+                            }
+                        onDispose { registration.remove(); commentRegistration.remove() }
                     }
                 }
 
@@ -408,7 +424,7 @@ class MainActivity : ComponentActivity() {
                 val totalReturned = investments.sumOf { it.returned }
                 val cashBalance = totalDeposit - totalExpense - totalInvested + totalReturned
 
-                if (currentUser == null) {
+                if (currentUser == null && !guestMode) {
                     Column(
                         Modifier.fillMaxSize().padding(24.dp),
                         verticalArrangement = Arrangement.Center
@@ -420,7 +436,7 @@ class MainActivity : ComponentActivity() {
                             contentScale = ContentScale.Fit
                         )
                         Text("উদয়ন", style = MaterialTheme.typography.headlineLarge)
-                        Text("সদস্য লগইন", style = MaterialTheme.typography.titleLarge)
+                        Text("অ্যাডমিন লগইন", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(16.dp))
                         OutlinedTextField(
                             value = loginEmail,
@@ -484,19 +500,28 @@ class MainActivity : ComponentActivity() {
                             Text(if (authLoading) "অপেক্ষা করুন..." else "লগইন")
                         }
                         if (authMessage.isNotBlank()) Text(authMessage)
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = { guestMode = true; isAdmin = false; page = "home" }, modifier = Modifier.fillMaxWidth()) {
+                            Text("লগইন ছাড়া হিসাব দেখুন")
+                        }
                     }
                 } else {
                 Column(
                     Modifier.fillMaxSize().padding(14.dp)
                 ) {
                     Text("উদয়ন", style = MaterialTheme.typography.headlineLarge)
-                    Text(if (isAdmin) "Admin অ্যাকাউন্ট" else "সদস্য অ্যাকাউন্ট — শুধু দেখার অনুমতি")
-                    TextButton(onClick = {
-                        auth.signOut()
-                        currentUser = null
-                        isAdmin = false
-                        page = "home"
-                    }) { Text("লগআউট") }
+                    Text(if (isAdmin) "Admin অ্যাকাউন্ট" else "সদস্য — শুধু দেখার অনুমতি")
+                    if (currentUser != null) {
+                        TextButton(onClick = {
+                            auth.signOut()
+                            currentUser = null
+                            guestMode = false
+                            isAdmin = false
+                            page = "home"
+                        }) { Text("লগআউট") }
+                    } else {
+                        TextButton(onClick = { guestMode = false; page = "home" }) { Text("অ্যাডমিন লগইন") }
+                    }
                     Text("আয়-ব্যয় ও সদস্য হিসাব")
                     Spacer(Modifier.height(10.dp))
 
@@ -532,6 +557,30 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(12.dp))
                             Text("মোট জমা ও খরচের তথ্য ফোনে সংরক্ষিত থাকবে।")
                             Text("সদস্যদের মাসিক চাঁদা জনপ্রতি ৫,০০০ টাকা।")
+                            Spacer(Modifier.height(12.dp))
+                            Button(onClick = {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chat.whatsapp.com/LiHe4wOV82BGwQFYM3ncLf?s=cl&p=a&iam=2")))
+                            }, modifier = Modifier.fillMaxWidth()) { Text("WhatsApp গ্রুপে যোগ দিন") }
+                            Spacer(Modifier.height(12.dp))
+                            Text("সদস্যদের মন্তব্য", style = MaterialTheme.typography.titleLarge)
+                            OutlinedTextField(commentName, { commentName = it }, label = { Text("আপনার নাম") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(commentText, { commentText = it }, label = { Text("মন্তব্য লিখুন") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                            Button(onClick = {
+                                if (commentName.isNotBlank() && commentText.isNotBlank()) {
+                                    db.collection("comments").add(mapOf("name" to commentName.trim(), "text" to commentText.trim(), "createdAt" to System.currentTimeMillis()))
+                                        .addOnSuccessListener { commentText = ""; message = "মন্তব্য পাঠানো হয়েছে" }
+                                        .addOnFailureListener { message = "মন্তব্য পাঠানো যায়নি: " + it.localizedMessage }
+                                } else message = "নাম ও মন্তব্য লিখুন"
+                            }, modifier = Modifier.fillMaxWidth()) { Text("মন্তব্য পাঠান") }
+                            if (message.isNotBlank()) Text(message)
+                            comments.forEach { item ->
+                                Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                    Column(Modifier.padding(10.dp)) {
+                                        Text(item.first, style = MaterialTheme.typography.titleSmall)
+                                        Text(item.second)
+                                    }
+                                }
+                            }
                         }
 
                         "deposit" -> {
