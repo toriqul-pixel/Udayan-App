@@ -1,0 +1,76 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.uid == "d8zGZHDZj4ed8k9AkYVxHskrDPz2";
+    }
+
+    match /appData/ledger {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /adminData/memberProfiles {
+      allow read, write: if isAdmin();
+    }
+
+    match /comments/{commentId} {
+      allow read: if true;
+
+      allow create: if
+        request.resource.data.keys().hasAll(['name', 'text', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['name', 'text', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 1000
+        && request.resource.data.createdAt is number;
+
+      allow update, delete: if isAdmin();
+    }
+
+    // Any visitor may submit a small file for admin review.
+    // Pending files are visible only to the admin.
+    match /documentSubmissions/{submissionId} {
+      allow read: if isAdmin();
+
+      allow create: if
+        request.resource.data.keys().hasAll([
+          'targetMember', 'uploader', 'fileName', 'mimeType',
+          'fileData', 'createdAt', 'status'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'targetMember', 'uploader', 'fileName', 'mimeType',
+          'fileData', 'createdAt', 'status'
+        ])
+        && request.resource.data.targetMember is string
+        && request.resource.data.targetMember.size() <= 100
+        && request.resource.data.uploader is string
+        && request.resource.data.uploader.size() <= 60
+        && request.resource.data.fileName is string
+        && request.resource.data.fileName.size() <= 100
+        && request.resource.data.mimeType is string
+        && request.resource.data.mimeType.size() <= 100
+        && request.resource.data.fileData is string
+        && request.resource.data.fileData.size() <= 700000
+        && request.resource.data.createdAt is number
+        && request.resource.data.status == 'pending';
+
+      allow update, delete: if isAdmin();
+    }
+
+    // Only approved files are public and read-only to members.
+    match /memberDocuments/{documentId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow read: if isAdmin()
+        || (request.auth != null && request.auth.uid == userId);
+      allow write: if false;
+    }
+  }
+}
