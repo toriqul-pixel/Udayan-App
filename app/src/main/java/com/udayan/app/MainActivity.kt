@@ -945,6 +945,7 @@ if (isAdmin) {
 
                         "fines" -> {
                             Text("জরিমানা ব্যবস্থাপনা", style = MaterialTheme.typography.titleLarge)
+                            if (isAdmin) {
                             Text("সদস্য নির্বাচন করুন")
                             Box {
                                 OutlinedButton(onClick = { memberMenu = true }) { Text(selectedMember.ifBlank { "সদস্য নির্বাচন" }) }
