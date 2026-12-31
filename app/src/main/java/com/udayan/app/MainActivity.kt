@@ -42,6 +42,7 @@ data class Investment(val title: String, val date: String, val amount: Double, v
 data class FineCharge(val member: String, val date: String, val reason: String, val amount: Double)
 data class FinePayment(val member: String, val date: String, val amount: Double)
 data class TradeRecord(val type: String, val item: String, val party: String, val date: String, val quantity: Double, val unitPrice: Double, val total: Double, val receiptNo: String)
+data class MemberProfile(val member: String, val fullName: String, val phone: String, val address: String, val memberNo: String, val joinDate: String, val bio: String)
 
 private fun sha256Hex(value: String): String {
     val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
@@ -176,6 +177,7 @@ class MainActivity : ComponentActivity() {
         val fineChargeData = loadRecords("fineCharges")
         val finePaymentData = loadRecords("finePayments")
         val tradeData = loadRecords("tradeRecords")
+        val profileData = loadRecords("memberProfiles")
 
         fun saveMembers() {
             val a = JSONArray()
@@ -334,6 +336,12 @@ class MainActivity : ComponentActivity() {
                 var tradeDate by remember { mutableStateOf(dateNow()) }
                 var tradeQuantity by remember { mutableStateOf("1") }
                 var tradeUnitPrice by remember { mutableStateOf("") }
+                var profileFullName by remember { mutableStateOf("") }
+                var profilePhone by remember { mutableStateOf("") }
+                var profileAddress by remember { mutableStateOf("") }
+                var profileMemberNo by remember { mutableStateOf("") }
+                var profileJoinDate by remember { mutableStateOf("") }
+                var profileBio by remember { mutableStateOf("") }
                 var reportYear by remember { mutableStateOf(yearNow()) }
                 var message by remember { mutableStateOf("") }
                 var memberMenu by remember { mutableStateOf(false) }
@@ -374,6 +382,12 @@ class MainActivity : ComponentActivity() {
                         add(TradeRecord(o.optString("type"), o.optString("item"), o.optString("party"), o.optString("date"), o.optDouble("quantity", 1.0), o.optDouble("unitPrice"), o.optDouble("total"), o.optString("receiptNo")))
                     }
                 } }
+                val memberProfiles = remember { mutableStateListOf<MemberProfile>().apply {
+                    for (i in 0 until profileData.length()) {
+                        val o = profileData.getJSONObject(i)
+                        add(MemberProfile(o.optString("member"), o.optString("fullName"), o.optString("phone"), o.optString("address"), o.optString("memberNo"), o.optString("joinDate"), o.optString("bio")))
+                    }
+                } }
 
                 fun syncToCloud() {
                     if (!isAdmin || currentUser == null) return
@@ -398,7 +412,8 @@ class MainActivity : ComponentActivity() {
                         },
                         "memberPasswordSalt" to memberPasswordSalt,
                         "memberPasswordHash" to memberPasswordHash,
-                        "tradeRecords" to tradeRecords.map { mapOf("type" to it.type, "item" to it.item, "party" to it.party, "date" to it.date, "quantity" to it.quantity, "unitPrice" to it.unitPrice, "total" to it.total, "receiptNo" to it.receiptNo) }
+                        "tradeRecords" to tradeRecords.map { mapOf("type" to it.type, "item" to it.item, "party" to it.party, "date" to it.date, "quantity" to it.quantity, "unitPrice" to it.unitPrice, "total" to it.total, "receiptNo" to it.receiptNo) },
+                        "memberProfiles" to memberProfiles.map { mapOf("member" to it.member, "fullName" to it.fullName, "phone" to it.phone, "address" to it.address, "memberNo" to it.memberNo, "joinDate" to it.joinDate, "bio" to it.bio) }
                     )
                     db.collection("appData").document("ledger").set(cloudData)
                         .addOnFailureListener { message = "অনলাইনে সংরক্ষণ ব্যর্থ: ${it.localizedMessage}" }
@@ -429,6 +444,13 @@ class MainActivity : ComponentActivity() {
                             .put("amount", it.amount).put("returned", it.returned))
                     }
                     saveRecords("investments", a)
+                    syncToCloud()
+                }
+
+                fun saveMemberProfiles() {
+                    val a = JSONArray()
+                    memberProfiles.forEach { p -> a.put(JSONObject().put("member", p.member).put("fullName", p.fullName).put("phone", p.phone).put("address", p.address).put("memberNo", p.memberNo).put("joinDate", p.joinDate).put("bio", p.bio)) }
+                    saveRecords("memberProfiles", a)
                     syncToCloud()
                 }
 
@@ -543,6 +565,15 @@ class MainActivity : ComponentActivity() {
                                     val localTrades = JSONArray()
                                     tradeRecords.forEach { t -> localTrades.put(JSONObject().put("type", t.type).put("item", t.item).put("party", t.party).put("date", t.date).put("quantity", t.quantity).put("unitPrice", t.unitPrice).put("total", t.total).put("receiptNo", t.receiptNo)) }
                                     saveRecords("tradeRecords", localTrades)
+                                    memberProfiles.clear()
+                                    (snapshot.get("memberProfiles") as? List<*>)?.forEach { item ->
+                                        val data = item as? Map<*, *> ?: return@forEach
+                                        val member = data["member"] as? String ?: return@forEach
+                                        memberProfiles.add(MemberProfile(member, data["fullName"] as? String ?: "", data["phone"] as? String ?: "", data["address"] as? String ?: "", data["memberNo"] as? String ?: "", data["joinDate"] as? String ?: "", data["bio"] as? String ?: ""))
+                                    }
+                                    val localProfiles = JSONArray()
+                                    memberProfiles.forEach { p -> localProfiles.put(JSONObject().put("member", p.member).put("fullName", p.fullName).put("phone", p.phone).put("address", p.address).put("memberNo", p.memberNo).put("joinDate", p.joinDate).put("bio", p.bio)) }
+                                    saveRecords("memberProfiles", localProfiles)
                                 } else if (snapshot != null && isAdmin) {
                                     syncToCloud()
                                 }
@@ -705,9 +736,9 @@ class MainActivity : ComponentActivity() {
 
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         (if (isAdmin) listOf("home" to "হোম", "deposit" to "চাঁদা", "fines" to "জরিমানা",
-                            "members" to "সদস্য", "expense" to "খরচ", "settings" to "সেটিংস",
+                            "members" to "সদস্য", "profile" to "প্রোফাইল", "expense" to "খরচ", "settings" to "সেটিংস",
                             "investment" to "বিনিয়োগ", "trade" to "ক্রয়-বিক্রয়", "report" to "রিপোর্ট")
-                         else listOf("home" to "হোম", "members" to "সদস্য", "report" to "রিপোর্ট")).forEach { item ->
+                         else listOf("home" to "হোম", "members" to "সদস্য", "profile" to "প্রোফাইল", "report" to "রিপোর্ট")).forEach { item ->
                             TextButton(onClick = { page = item.first }) {
                                 Text(item.second)
                             }
@@ -926,6 +957,63 @@ class MainActivity : ComponentActivity() {
                                                 Toast.makeText(context, "রশিদ তৈরি হয়নি: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                                             }
                                         }) { Text("PDF রশিদ তৈরি") }
+                                    }
+                                }
+                            }
+                        }
+
+                        "profile" -> {
+                            Text("সদস্যদের ব্যক্তিগত প্রোফাইল", style = MaterialTheme.typography.titleLarge)
+                            if (isAdmin) {
+                                Text("প্রোফাইল সম্পাদনার জন্য সদস্য নির্বাচন করুন")
+                                Box {
+                                    OutlinedButton(onClick = { memberMenu = true }) { Text(selectedMember.ifBlank { "সদস্য নির্বাচন" }) }
+                                    DropdownMenu(expanded = memberMenu, onDismissRequest = { memberMenu = false }) {
+                                        memberData.forEach { m ->
+                                            DropdownMenuItem(text = { Text(m) }, onClick = {
+                                                selectedMember = m; memberMenu = false
+                                                val p = memberProfiles.firstOrNull { it.member == m }
+                                                profileFullName = p?.fullName ?: m
+                                                profilePhone = p?.phone ?: ""
+                                                profileAddress = p?.address ?: ""
+                                                profileMemberNo = p?.memberNo ?: ""
+                                                profileJoinDate = p?.joinDate ?: ""
+                                                profileBio = p?.bio ?: ""
+                                            })
+                                        }
+                                    }
+                                }
+                                if (profileFullName.isBlank() && selectedMember.isNotBlank()) profileFullName = selectedMember
+                                OutlinedTextField(profileFullName, { profileFullName = it }, label = { Text("পূর্ণ নাম") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(profilePhone, { profilePhone = it }, label = { Text("মোবাইল নম্বর") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(profileAddress, { profileAddress = it }, label = { Text("ঠিকানা") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(profileMemberNo, { profileMemberNo = it }, label = { Text("সদস্য নম্বর") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(profileJoinDate, { profileJoinDate = it }, label = { Text("যোগদানের তারিখ") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(profileBio, { profileBio = it }, label = { Text("সংক্ষিপ্ত পরিচিতি") }, modifier = Modifier.fillMaxWidth())
+                                Button(onClick = {
+                                    if (selectedMember.isBlank() || profileFullName.isBlank()) message = "সদস্য ও পূর্ণ নাম দিন"
+                                    else {
+                                        val p = MemberProfile(selectedMember, profileFullName.trim(), profilePhone.trim(), profileAddress.trim(), profileMemberNo.trim(), profileJoinDate.trim(), profileBio.trim())
+                                        val index = memberProfiles.indexOfFirst { it.member == selectedMember }
+                                        if (index >= 0) memberProfiles[index] = p else memberProfiles.add(p)
+                                        saveMemberProfiles()
+                                        message = "সদস্যের প্রোফাইল সংরক্ষণ হয়েছে"
+                                    }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("প্রোফাইল সংরক্ষণ") }
+                                if (message.isNotBlank()) Text(message)
+                            }
+                            Text("সদস্য প্রোফাইল তালিকা", style = MaterialTheme.typography.titleMedium)
+                            memberData.forEach { m ->
+                                val p = memberProfiles.firstOrNull { it.member == m }
+                                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text(p?.fullName?.ifBlank { m } ?: m, style = MaterialTheme.typography.titleMedium)
+                                        if (!p?.memberNo.isNullOrBlank()) Text("সদস্য নম্বর: ${p?.memberNo}")
+                                        if (!p?.phone.isNullOrBlank()) Text("মোবাইল: ${p?.phone}")
+                                        if (!p?.address.isNullOrBlank()) Text("ঠিকানা: ${p?.address}")
+                                        if (!p?.joinDate.isNullOrBlank()) Text("যোগদানের তারিখ: ${p?.joinDate}")
+                                        if (!p?.bio.isNullOrBlank()) Text("পরিচিতি: ${p?.bio}")
+                                        if (p == null) Text("প্রোফাইলের তথ্য এখনো যোগ করা হয়নি")
                                     }
                                 }
                             }
