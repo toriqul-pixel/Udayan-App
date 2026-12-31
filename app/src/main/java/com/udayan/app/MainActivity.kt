@@ -33,12 +33,19 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 data class Deposit(val member: String, val date: String, val amount: Double, val period: String = date.take(7), val fine: Double = 0.0)
 data class Expense(val title: String, val date: String, val amount: Double)
 data class Investment(val title: String, val date: String, val amount: Double, val returned: Double)
 data class FineCharge(val member: String, val date: String, val reason: String, val amount: Double)
 data class FinePayment(val member: String, val date: String, val amount: Double)
+
+private fun sha256Hex(value: String): String {
+    val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+    return bytes.joinToString("") { "%02x".format(it) }
+}
 
 
 private fun exportAnnualPdf(context: Context, year: String, members: List<String>, deposits: List<Deposit>, expenses: List<Expense>, investments: List<Investment>): String? {
@@ -252,6 +259,14 @@ class MainActivity : ComponentActivity() {
                 val adminUid = "d8zGZHDZj4ed8k9AkYVxHskrDPz2"
                 var currentUser by remember { mutableStateOf(auth.currentUser) }
                 var guestMode by remember { mutableStateOf(false) }
+                var guestAccessGranted by remember { mutableStateOf(false) }
+                var memberPasswordInput by remember { mutableStateOf("") }
+                var memberPasswordHash by remember { mutableStateOf("") }
+                var memberPasswordSalt by remember { mutableStateOf("") }
+                var passwordLoading by remember { mutableStateOf(false) }
+                var passwordMessage by remember { mutableStateOf("") }
+                var newMemberPassword by remember { mutableStateOf("") }
+                var confirmMemberPassword by remember { mutableStateOf("") }
                 var commentName by remember { mutableStateOf("") }
                 var commentText by remember { mutableStateOf("") }
                 var comments by remember { mutableStateOf(listOf<Pair<String, String>>()) }
@@ -330,7 +345,9 @@ class MainActivity : ComponentActivity() {
                         },
                         "finePayments" to finePayments.map {
                             mapOf("member" to it.member, "date" to it.date, "amount" to it.amount)
-                        }
+                        },
+                        "memberPasswordSalt" to memberPasswordSalt,
+                        "memberPasswordHash" to memberPasswordHash
                     )
                     db.collection("appData").document("ledger").set(cloudData)
                         .addOnFailureListener { message = "অনলাইনে সংরক্ষণ ব্যর্থ: ${it.localizedMessage}" }
@@ -374,8 +391,8 @@ class MainActivity : ComponentActivity() {
                     syncToCloud()
                 }
 
-                DisposableEffect(currentUser?.uid, isAdmin, guestMode) {
-                    if (currentUser == null && !guestMode) {
+                DisposableEffect(currentUser?.uid, isAdmin, guestMode, guestAccessGranted) {
+                    if (currentUser == null && (!guestMode || !guestAccessGranted)) {
                         onDispose { }
                     } else {
                         val registration = db.collection("appData").document("ledger")
@@ -383,6 +400,8 @@ class MainActivity : ComponentActivity() {
                                 if (error != null) {
                                     message = "অনলাইন তথ্য পড়া যায়নি: ${error.localizedMessage}"
                                 } else if (snapshot != null && snapshot.exists()) {
+                                    memberPasswordSalt = snapshot.getString("memberPasswordSalt") ?: memberPasswordSalt
+                                    memberPasswordHash = snapshot.getString("memberPasswordHash") ?: memberPasswordHash
                                     val cloudMembers = snapshot.get("members") as? List<*>
                                     if (cloudMembers != null) {
                                         memberData.clear()
@@ -485,7 +504,27 @@ class MainActivity : ComponentActivity() {
                 val totalReturned = investments.sumOf { it.returned }
                 val cashBalance = totalDeposit + totalFinePaid - totalExpense - totalInvested + totalReturned
 
-                if (currentUser == null && !guestMode) {
+                if (guestMode && !guestAccessGranted) {
+                    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+                        Image(painter = painterResource(id = R.drawable.udayan_logo), contentDescription = "উদয়ন লোগো", modifier = Modifier.fillMaxWidth().height(190.dp), contentScale = ContentScale.Fit)
+                        Text("সদস্য প্রবেশ", style = MaterialTheme.typography.headlineLarge)
+                        Text("অ্যাপের হিসাব দেখতে সদস্য পাসওয়ার্ড দিন।")
+                        if (passwordLoading) Text("পাসওয়ার্ড যাচাইয়ের তথ্য লোড হচ্ছে...")
+                        else if (memberPasswordHash.isBlank() || memberPasswordSalt.isBlank()) Text("এখনো সদস্য পাসওয়ার্ড সেট করা হয়নি। অ্যাডমিনকে আগে পাসওয়ার্ড সেট করতে বলুন।")
+                        OutlinedTextField(value = memberPasswordInput, onValueChange = { memberPasswordInput = it }, label = { Text("সদস্য পাসওয়ার্ড") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        Button(onClick = {
+                            if (passwordLoading) passwordMessage = "অপেক্ষা করুন..."
+                            else if (memberPasswordHash.isBlank() || memberPasswordSalt.isBlank()) passwordMessage = "অ্যাডমিন এখনো সদস্য পাসওয়ার্ড সেট করেননি"
+                            else if (sha256Hex("$memberPasswordSalt:$memberPasswordInput") == memberPasswordHash) {
+                                guestAccessGranted = true
+                                memberPasswordInput = ""
+                                passwordMessage = ""
+                            } else passwordMessage = "পাসওয়ার্ড সঠিক নয়"
+                        }, enabled = !passwordLoading && memberPasswordHash.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("প্রবেশ করুন") }
+                        if (passwordMessage.isNotBlank()) Text(passwordMessage)
+                        TextButton(onClick = { guestMode = false; guestAccessGranted = false; memberPasswordInput = ""; passwordMessage = "" }) { Text("অ্যাডমিন লগইনে ফিরে যান") }
+                    }
+                } else if (currentUser == null && !guestMode) {
                     Column(
                         Modifier.fillMaxSize().padding(24.dp),
                         verticalArrangement = Arrangement.Center
@@ -562,8 +601,18 @@ class MainActivity : ComponentActivity() {
                         }
                         if (authMessage.isNotBlank()) Text(authMessage)
                         Spacer(Modifier.height(12.dp))
-                        OutlinedButton(onClick = { guestMode = true; isAdmin = false; page = "home" }, modifier = Modifier.fillMaxWidth()) {
-                            Text("লগইন ছাড়া হিসাব দেখুন")
+                        OutlinedButton(onClick = {
+                            guestMode = true; guestAccessGranted = false; isAdmin = false; page = "home"
+                            passwordLoading = true; passwordMessage = ""; memberPasswordInput = ""
+                            db.collection("appData").document("ledger").get()
+                                .addOnSuccessListener { doc ->
+                                    memberPasswordSalt = doc.getString("memberPasswordSalt") ?: ""
+                                    memberPasswordHash = doc.getString("memberPasswordHash") ?: ""
+                                    passwordLoading = false
+                                }
+                                .addOnFailureListener { passwordLoading = false; passwordMessage = "পাসওয়ার্ড তথ্য আনা যায়নি: ${it.localizedMessage}" }
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text("সদস্য পাসওয়ার্ড দিয়ে প্রবেশ")
                         }
                     }
                 } else {
@@ -588,7 +637,7 @@ class MainActivity : ComponentActivity() {
 
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         (if (isAdmin) listOf("home" to "হোম", "deposit" to "চাঁদা", "fines" to "জরিমানা",
-                            "members" to "সদস্য", "expense" to "খরচ",
+                            "members" to "সদস্য", "expense" to "খরচ", "settings" to "সেটিংস",
                             "investment" to "বিনিয়োগ", "report" to "রিপোর্ট")
                          else listOf("home" to "হোম", "members" to "সদস্য", "report" to "রিপোর্ট")).forEach { item ->
                             TextButton(onClick = { page = item.first }) {
@@ -601,6 +650,35 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(10.dp))
 
                     when (page) {
+                        "settings" -> {
+                            Text("সদস্য পাসওয়ার্ড সেটিংস", style = MaterialTheme.typography.titleLarge)
+                            Text("সব সাধারণ সদস্য একই পাসওয়ার্ড ব্যবহার করবেন। অন্তত ৮ অক্ষরের পাসওয়ার্ড দিন।")
+                            OutlinedTextField(value = newMemberPassword, onValueChange = { newMemberPassword = it }, label = { Text("নতুন সদস্য পাসওয়ার্ড") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(value = confirmMemberPassword, onValueChange = { confirmMemberPassword = it }, label = { Text("পাসওয়ার্ড আবার লিখুন") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            Button(onClick = {
+                                when {
+                                    newMemberPassword.length < 8 -> message = "কমপক্ষে ৮ অক্ষরের পাসওয়ার্ড দিন"
+                                    newMemberPassword != confirmMemberPassword -> message = "দুটি পাসওয়ার্ড মিলছে না"
+                                    else -> {
+                                        val saltBytes = ByteArray(16)
+                                        SecureRandom().nextBytes(saltBytes)
+                                        val salt = saltBytes.joinToString("") { "%02x".format(it) }
+                                        val hash = sha256Hex("$salt:$newMemberPassword")
+                                        db.collection("appData").document("ledger")
+                                            .update(mapOf("memberPasswordSalt" to salt, "memberPasswordHash" to hash))
+                                            .addOnSuccessListener {
+                                                memberPasswordSalt = salt; memberPasswordHash = hash
+                                                newMemberPassword = ""; confirmMemberPassword = ""
+                                                message = "সদস্য পাসওয়ার্ড পরিবর্তন হয়েছে"
+                                            }
+                                            .addOnFailureListener { message = "পাসওয়ার্ড সংরক্ষণ হয়নি: ${it.localizedMessage}" }
+                                    }
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("পাসওয়ার্ড সংরক্ষণ করুন") }
+                            if (message.isNotBlank()) Text(message)
+                            Text("নোট: এটি অ্যাপের প্রবেশ-নিয়ন্ত্রণ; Firebase-এর পাবলিক হিসাবের ডেটা সরাসরি সুরক্ষিত করে না। ব্যক্তিগত NID/ডকুমেন্ট এখানে রাখবেন না।")
+                        }
+
                         "home" -> {
                             Text("ড্যাশবোর্ড", style = MaterialTheme.typography.titleLarge)
                             Spacer(Modifier.height(12.dp))
