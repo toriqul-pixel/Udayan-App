@@ -222,12 +222,33 @@ class MainActivity : ComponentActivity() {
                     }
                 } }
 
+                fun syncToCloud() {
+                    if (!isAdmin || currentUser == null) return
+                    val cloudData = hashMapOf<String, Any>(
+                        "members" to memberData.toList(),
+                        "deposits" to deposits.map {
+                            mapOf("member" to it.member, "date" to it.date, "amount" to it.amount,
+                                "period" to it.period, "fine" to it.fine)
+                        },
+                        "expenses" to expenses.map {
+                            mapOf("title" to it.title, "date" to it.date, "amount" to it.amount)
+                        },
+                        "investments" to investments.map {
+                            mapOf("title" to it.title, "date" to it.date, "amount" to it.amount,
+                                "returned" to it.returned)
+                        }
+                    )
+                    db.collection("appData").document("ledger").set(cloudData)
+                        .addOnFailureListener { message = "অনলাইনে সংরক্ষণ ব্যর্থ: ${it.localizedMessage}" }
+                }
+
                 fun saveDeposits() {
                     val a = JSONArray()
                     deposits.forEach {
                         a.put(JSONObject().put("member", it.member).put("date", it.date).put("amount", it.amount).put("period", it.period).put("fine", it.fine))
                     }
                     saveRecords("deposits", a)
+                    syncToCloud()
                 }
 
                 fun saveExpenses() {
@@ -236,6 +257,7 @@ class MainActivity : ComponentActivity() {
                         a.put(JSONObject().put("title", it.title).put("date", it.date).put("amount", it.amount))
                     }
                     saveRecords("expenses", a)
+                    syncToCloud()
                 }
 
                 fun saveInvestments() {
@@ -245,6 +267,77 @@ class MainActivity : ComponentActivity() {
                             .put("amount", it.amount).put("returned", it.returned))
                     }
                     saveRecords("investments", a)
+                    syncToCloud()
+                }
+
+                DisposableEffect(currentUser?.uid, isAdmin) {
+                    if (currentUser == null) {
+                        onDispose { }
+                    } else {
+                        val registration = db.collection("appData").document("ledger")
+                            .addSnapshotListener { snapshot, error ->
+                                if (error != null) {
+                                    message = "অনলাইন তথ্য পড়া যায়নি: ${error.localizedMessage}"
+                                } else if (snapshot != null && snapshot.exists()) {
+                                    val cloudMembers = snapshot.get("members") as? List<*>
+                                    if (cloudMembers != null) {
+                                        memberData.clear()
+                                        memberData.addAll(cloudMembers.filterIsInstance<String>())
+                                        saveMembers()
+                                    }
+
+                                    deposits.clear()
+                                    (snapshot.get("deposits") as? List<*>)?.forEach { item ->
+                                        val data = item as? Map<*, *> ?: return@forEach
+                                        val member = data["member"] as? String ?: return@forEach
+                                        val date = data["date"] as? String ?: return@forEach
+                                        val amount = (data["amount"] as? Number)?.toDouble() ?: return@forEach
+                                        deposits.add(Deposit(member, date, amount,
+                                            data["period"] as? String ?: date.take(7),
+                                            (data["fine"] as? Number)?.toDouble() ?: 0.0))
+                                    }
+                                    expenses.clear()
+                                    (snapshot.get("expenses") as? List<*>)?.forEach { item ->
+                                        val data = item as? Map<*, *> ?: return@forEach
+                                        val title = data["title"] as? String ?: return@forEach
+                                        val date = data["date"] as? String ?: return@forEach
+                                        val amount = (data["amount"] as? Number)?.toDouble() ?: return@forEach
+                                        expenses.add(Expense(title, date, amount))
+                                    }
+                                    investments.clear()
+                                    (snapshot.get("investments") as? List<*>)?.forEach { item ->
+                                        val data = item as? Map<*, *> ?: return@forEach
+                                        val title = data["title"] as? String ?: return@forEach
+                                        val date = data["date"] as? String ?: return@forEach
+                                        val amount = (data["amount"] as? Number)?.toDouble() ?: return@forEach
+                                        investments.add(Investment(title, date, amount,
+                                            (data["returned"] as? Number)?.toDouble() ?: 0.0))
+                                    }
+
+                                    val localDeposits = JSONArray()
+                                    deposits.forEach { d ->
+                                        localDeposits.put(JSONObject().put("member", d.member).put("date", d.date)
+                                            .put("amount", d.amount).put("period", d.period).put("fine", d.fine))
+                                    }
+                                    saveRecords("deposits", localDeposits)
+                                    val localExpenses = JSONArray()
+                                    expenses.forEach { e ->
+                                        localExpenses.put(JSONObject().put("title", e.title).put("date", e.date)
+                                            .put("amount", e.amount))
+                                    }
+                                    saveRecords("expenses", localExpenses)
+                                    val localInvestments = JSONArray()
+                                    investments.forEach { inv ->
+                                        localInvestments.put(JSONObject().put("title", inv.title).put("date", inv.date)
+                                            .put("amount", inv.amount).put("returned", inv.returned))
+                                    }
+                                    saveRecords("investments", localInvestments)
+                                } else if (snapshot != null && isAdmin) {
+                                    syncToCloud()
+                                }
+                            }
+                        onDispose { registration.remove() }
+                    }
                 }
 
                 val totalDeposit = deposits.sumOf { it.amount + it.fine }
