@@ -271,6 +271,7 @@ class MainActivity : ComponentActivity() {
                 var investDate by remember { mutableStateOf(dateNow()) }
                 var investAmount by remember { mutableStateOf("") }
                 var returnedAmount by remember { mutableStateOf("") }
+                var fineDate by remember { mutableStateOf(dateNow()) }
                 var fineReason by remember { mutableStateOf("") }
                 var fineAmount by remember { mutableStateOf("") }
                 var finePaymentAmount by remember { mutableStateOf("") }
