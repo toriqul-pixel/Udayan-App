@@ -113,8 +113,20 @@ private fun exportTradeReceipt(context: Context, record: TradeRecord): String {
         line("UDAYAN ORGANIZATION", 500f)
         pdf.finishPage(page)
         val name = "Udayan_${record.receiptNo}.pdf"
-        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: throw IOException("Storage unavailable")
-        java.io.File(dir, name).outputStream().use { pdf.writeTo(it) }
+        val output = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            }
+            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("PDF create failed")
+            context.contentResolver.openOutputStream(uri) ?: throw IOException("PDF open failed")
+        } else {
+            val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: throw IOException("Storage unavailable")
+            java.io.File(dir, name).outputStream()
+        }
+        output.use { pdf.writeTo(it) }
         return name
     } finally { pdf.close() }
 }
