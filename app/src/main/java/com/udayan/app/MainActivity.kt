@@ -413,7 +413,6 @@ class MainActivity : ComponentActivity() {
                         "memberPasswordSalt" to memberPasswordSalt,
                         "memberPasswordHash" to memberPasswordHash,
                         "tradeRecords" to tradeRecords.map { mapOf("type" to it.type, "item" to it.item, "party" to it.party, "date" to it.date, "quantity" to it.quantity, "unitPrice" to it.unitPrice, "total" to it.total, "receiptNo" to it.receiptNo) },
-                        "memberProfiles" to memberProfiles.map { mapOf("member" to it.member, "fullName" to it.fullName, "phone" to it.phone, "address" to it.address, "memberNo" to it.memberNo, "joinDate" to it.joinDate, "bio" to it.bio) }
                     )
                     db.collection("appData").document("ledger").set(cloudData)
                         .addOnFailureListener { message = "অনলাইনে সংরক্ষণ ব্যর্থ: ${it.localizedMessage}" }
@@ -451,7 +450,11 @@ class MainActivity : ComponentActivity() {
                     val a = JSONArray()
                     memberProfiles.forEach { p -> a.put(JSONObject().put("member", p.member).put("fullName", p.fullName).put("phone", p.phone).put("address", p.address).put("memberNo", p.memberNo).put("joinDate", p.joinDate).put("bio", p.bio)) }
                     saveRecords("memberProfiles", a)
-                    syncToCloud()
+                    if (isAdmin && currentUser != null) {
+                        db.collection("adminData").document("memberProfiles")
+                            .set(mapOf("profiles" to memberProfiles.map { p -> mapOf("member" to p.member, "fullName" to p.fullName, "phone" to p.phone, "address" to p.address, "memberNo" to p.memberNo, "joinDate" to p.joinDate, "bio" to p.bio) }))
+                            .addOnFailureListener { message = "প্রোফাইল অনলাইনে সংরক্ষণ হয়নি: ${it.localizedMessage}" }
+                    }
                 }
 
                 fun saveTradeRecords() {
@@ -565,19 +568,23 @@ class MainActivity : ComponentActivity() {
                                     val localTrades = JSONArray()
                                     tradeRecords.forEach { t -> localTrades.put(JSONObject().put("type", t.type).put("item", t.item).put("party", t.party).put("date", t.date).put("quantity", t.quantity).put("unitPrice", t.unitPrice).put("total", t.total).put("receiptNo", t.receiptNo)) }
                                     saveRecords("tradeRecords", localTrades)
-                                    memberProfiles.clear()
-                                    (snapshot.get("memberProfiles") as? List<*>)?.forEach { item ->
-                                        val data = item as? Map<*, *> ?: return@forEach
-                                        val member = data["member"] as? String ?: return@forEach
-                                        memberProfiles.add(MemberProfile(member, data["fullName"] as? String ?: "", data["phone"] as? String ?: "", data["address"] as? String ?: "", data["memberNo"] as? String ?: "", data["joinDate"] as? String ?: "", data["bio"] as? String ?: ""))
-                                    }
-                                    val localProfiles = JSONArray()
-                                    memberProfiles.forEach { p -> localProfiles.put(JSONObject().put("member", p.member).put("fullName", p.fullName).put("phone", p.phone).put("address", p.address).put("memberNo", p.memberNo).put("joinDate", p.joinDate).put("bio", p.bio)) }
-                                    saveRecords("memberProfiles", localProfiles)
                                 } else if (snapshot != null && isAdmin) {
                                     syncToCloud()
                                 }
                             }
+                        val profileRegistration = if (isAdmin) db.collection("adminData").document("memberProfiles").addSnapshotListener { snapshot, error ->
+                            if (error == null && snapshot != null) {
+                                memberProfiles.clear()
+                                (snapshot.get("profiles") as? List<*>)?.forEach { item ->
+                                    val data = item as? Map<*, *> ?: return@forEach
+                                    val member = data["member"] as? String ?: return@forEach
+                                    memberProfiles.add(MemberProfile(member, data["fullName"] as? String ?: "", data["phone"] as? String ?: "", data["address"] as? String ?: "", data["memberNo"] as? String ?: "", data["joinDate"] as? String ?: "", data["bio"] as? String ?: ""))
+                                }
+                                val localProfiles = JSONArray()
+                                memberProfiles.forEach { p -> localProfiles.put(JSONObject().put("member", p.member).put("fullName", p.fullName).put("phone", p.phone).put("address", p.address).put("memberNo", p.memberNo).put("joinDate", p.joinDate).put("bio", p.bio)) }
+                                saveRecords("memberProfiles", localProfiles)
+                            }
+                        } else null
                         val commentRegistration = db.collection("comments").orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING).limit(100)
                             .addSnapshotListener { snapshot, error ->
                                 if (error == null && snapshot != null) {
@@ -588,7 +595,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                        onDispose { registration.remove(); commentRegistration.remove() }
+                        onDispose { registration.remove(); commentRegistration.remove(); profileRegistration?.remove() }
                     }
                 }
 
@@ -1009,10 +1016,10 @@ class MainActivity : ComponentActivity() {
                                     Column(Modifier.padding(12.dp)) {
                                         Text(p?.fullName?.ifBlank { m } ?: m, style = MaterialTheme.typography.titleMedium)
                                         if (!p?.memberNo.isNullOrBlank()) Text("সদস্য নম্বর: ${p?.memberNo}")
-                                        if (!p?.phone.isNullOrBlank()) Text("মোবাইল: ${p?.phone}")
-                                        if (!p?.address.isNullOrBlank()) Text("ঠিকানা: ${p?.address}")
-                                        if (!p?.joinDate.isNullOrBlank()) Text("যোগদানের তারিখ: ${p?.joinDate}")
-                                        if (!p?.bio.isNullOrBlank()) Text("পরিচিতি: ${p?.bio}")
+                                        if (isAdmin && !p?.phone.isNullOrBlank()) Text("মোবাইল: ${p?.phone}")
+                                        if (isAdmin && !p?.address.isNullOrBlank()) Text("ঠিকানা: ${p?.address}")
+                                        if (isAdmin && !p?.joinDate.isNullOrBlank()) Text("যোগদানের তারিখ: ${p?.joinDate}")
+                                        if (isAdmin && !p?.bio.isNullOrBlank()) Text("পরিচিতি: ${p?.bio}")
                                         if (p == null) Text("প্রোফাইলের তথ্য এখনো যোগ করা হয়নি")
                                     }
                                 }
