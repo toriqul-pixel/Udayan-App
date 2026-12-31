@@ -41,6 +41,7 @@ data class Expense(val title: String, val date: String, val amount: Double)
 data class Investment(val title: String, val date: String, val amount: Double, val returned: Double)
 data class FineCharge(val member: String, val date: String, val reason: String, val amount: Double)
 data class FinePayment(val member: String, val date: String, val amount: Double)
+data class TradeRecord(val type: String, val item: String, val party: String, val date: String, val quantity: Double, val unitPrice: Double, val total: Double, val receiptNo: String)
 
 private fun sha256Hex(value: String): String {
     val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
@@ -94,6 +95,30 @@ private fun exportAnnualPdf(context: Context, year: String, members: List<String
     } finally { pdf.close() }
 }
 
+private fun exportTradeReceipt(context: Context, record: TradeRecord): String {
+    val pdf = PdfDocument()
+    try {
+        val page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+        val canvas = page.canvas
+        val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 22f; typeface = Typeface.create("sans-serif", Typeface.BOLD) }
+        val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 15f }
+        fun line(value: String, y: Float, p: Paint = body) { canvas.drawText(value, 42f, y, p) }
+        line("UDAYAN ORGANIZATION", 70f, title)
+        line(if (record.type == "ক্রয়") "PURCHASE RECEIPT" else "SALES RECEIPT", 112f, title)
+        line("Receipt No: ${record.receiptNo}", 160f); line("Date: ${record.date}", 190f)
+        line("Party: ${record.party}", 220f); line("Item: ${record.item}", 270f)
+        line("Quantity: ${record.quantity}", 310f)
+        line("Unit price: BDT ${String.format(Locale.US, "%.2f", record.unitPrice)}", 350f)
+        line("Total: BDT ${String.format(Locale.US, "%.2f", record.total)}", 400f, title)
+        line("UDAYAN ORGANIZATION", 500f)
+        pdf.finishPage(page)
+        val name = "Udayan_${record.receiptNo}.pdf"
+        val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: throw IOException("Storage unavailable")
+        java.io.File(dir, name).outputStream().use { pdf.writeTo(it) }
+        return name
+    } finally { pdf.close() }
+}
+
 class MainActivity : ComponentActivity() {
 
     private val defaultMembers = listOf(
@@ -138,6 +163,7 @@ class MainActivity : ComponentActivity() {
         val investmentData = loadRecords("investments")
         val fineChargeData = loadRecords("fineCharges")
         val finePaymentData = loadRecords("finePayments")
+        val tradeData = loadRecords("tradeRecords")
 
         fun saveMembers() {
             val a = JSONArray()
@@ -290,6 +316,12 @@ class MainActivity : ComponentActivity() {
                 var fineReason by remember { mutableStateOf("") }
                 var fineAmount by remember { mutableStateOf("") }
                 var finePaymentAmount by remember { mutableStateOf("") }
+                var tradeType by remember { mutableStateOf("ক্রয়") }
+                var tradeItem by remember { mutableStateOf("") }
+                var tradeParty by remember { mutableStateOf("") }
+                var tradeDate by remember { mutableStateOf(dateNow()) }
+                var tradeQuantity by remember { mutableStateOf("1") }
+                var tradeUnitPrice by remember { mutableStateOf("") }
                 var reportYear by remember { mutableStateOf(yearNow()) }
                 var message by remember { mutableStateOf("") }
                 var memberMenu by remember { mutableStateOf(false) }
@@ -324,6 +356,12 @@ class MainActivity : ComponentActivity() {
                         add(FinePayment(o.getString("member"), o.getString("date"), o.getDouble("amount")))
                     }
                 } }
+                val tradeRecords = remember { mutableStateListOf<TradeRecord>().apply {
+                    for (i in 0 until tradeData.length()) {
+                        val o = tradeData.getJSONObject(i)
+                        add(TradeRecord(o.optString("type"), o.optString("item"), o.optString("party"), o.optString("date"), o.optDouble("quantity", 1.0), o.optDouble("unitPrice"), o.optDouble("total"), o.optString("receiptNo")))
+                    }
+                } }
 
                 fun syncToCloud() {
                     if (!isAdmin || currentUser == null) return
@@ -347,7 +385,8 @@ class MainActivity : ComponentActivity() {
                             mapOf("member" to it.member, "date" to it.date, "amount" to it.amount)
                         },
                         "memberPasswordSalt" to memberPasswordSalt,
-                        "memberPasswordHash" to memberPasswordHash
+                        "memberPasswordHash" to memberPasswordHash,
+                        "tradeRecords" to tradeRecords.map { mapOf("type" to it.type, "item" to it.item, "party" to it.party, "date" to it.date, "quantity" to it.quantity, "unitPrice" to it.unitPrice, "total" to it.total, "receiptNo" to it.receiptNo) }
                     )
                     db.collection("appData").document("ledger").set(cloudData)
                         .addOnFailureListener { message = "অনলাইনে সংরক্ষণ ব্যর্থ: ${it.localizedMessage}" }
@@ -378,6 +417,13 @@ class MainActivity : ComponentActivity() {
                             .put("amount", it.amount).put("returned", it.returned))
                     }
                     saveRecords("investments", a)
+                    syncToCloud()
+                }
+
+                fun saveTradeRecords() {
+                    val a = JSONArray()
+                    tradeRecords.forEach { t -> a.put(JSONObject().put("type", t.type).put("item", t.item).put("party", t.party).put("date", t.date).put("quantity", t.quantity).put("unitPrice", t.unitPrice).put("total", t.total).put("receiptNo", t.receiptNo)) }
+                    saveRecords("tradeRecords", a)
                     syncToCloud()
                 }
 
@@ -477,6 +523,14 @@ class MainActivity : ComponentActivity() {
                                     val localFinePayments = JSONArray()
                                     finePayments.forEach { f -> localFinePayments.put(JSONObject().put("member", f.member).put("date", f.date).put("amount", f.amount)) }
                                     saveRecords("finePayments", localFinePayments)
+                                    tradeRecords.clear()
+                                    (snapshot.get("tradeRecords") as? List<*>)?.forEach { item ->
+                                        val data = item as? Map<*, *> ?: return@forEach
+                                        tradeRecords.add(TradeRecord(data["type"] as? String ?: "ক্রয়", data["item"] as? String ?: "", data["party"] as? String ?: "", data["date"] as? String ?: "", (data["quantity"] as? Number)?.toDouble() ?: 1.0, (data["unitPrice"] as? Number)?.toDouble() ?: 0.0, (data["total"] as? Number)?.toDouble() ?: 0.0, data["receiptNo"] as? String ?: ""))
+                                    }
+                                    val localTrades = JSONArray()
+                                    tradeRecords.forEach { t -> localTrades.put(JSONObject().put("type", t.type).put("item", t.item).put("party", t.party).put("date", t.date).put("quantity", t.quantity).put("unitPrice", t.unitPrice).put("total", t.total).put("receiptNo", t.receiptNo)) }
+                                    saveRecords("tradeRecords", localTrades)
                                 } else if (snapshot != null && isAdmin) {
                                     syncToCloud()
                                 }
@@ -502,7 +556,9 @@ class MainActivity : ComponentActivity() {
                 val totalExpense = expenses.sumOf { it.amount }
                 val totalInvested = investments.sumOf { it.amount }
                 val totalReturned = investments.sumOf { it.returned }
-                val cashBalance = totalDeposit + totalFinePaid - totalExpense - totalInvested + totalReturned
+                val totalSales = tradeRecords.filter { it.type == "বিক্রয়" }.sumOf { it.total }
+                val totalPurchases = tradeRecords.filter { it.type == "ক্রয়" }.sumOf { it.total }
+                val cashBalance = totalDeposit + totalFinePaid + totalSales - totalPurchases - totalExpense - totalInvested + totalReturned
 
                 if (guestMode && !guestAccessGranted) {
                     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
@@ -638,7 +694,7 @@ class MainActivity : ComponentActivity() {
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         (if (isAdmin) listOf("home" to "হোম", "deposit" to "চাঁদা", "fines" to "জরিমানা",
                             "members" to "সদস্য", "expense" to "খরচ", "settings" to "সেটিংস",
-                            "investment" to "বিনিয়োগ", "report" to "রিপোর্ট")
+                            "investment" to "বিনিয়োগ", "trade" to "ক্রয়-বিক্রয়", "report" to "রিপোর্ট")
                          else listOf("home" to "হোম", "members" to "সদস্য", "report" to "রিপোর্ট")).forEach { item ->
                             TextButton(onClick = { page = item.first }) {
                                 Text(item.second)
@@ -811,6 +867,56 @@ class MainActivity : ComponentActivity() {
                             fineCharges.asReversed().forEach { f -> Text("${f.date} | ${f.member} | ${f.reason} | ${money(f.amount)}") }
                             Text("জরিমানা আদায়ের তালিকা")
                             finePayments.asReversed().forEach { f -> Text("${f.date} | ${f.member} | ${money(f.amount)}") }
+                        }
+
+                        "trade" -> {
+                            Text("ক্রয়-বিক্রয় ও রশিদ", style = MaterialTheme.typography.titleLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { tradeType = "ক্রয়" }) { Text(if (tradeType == "ক্রয়") "✓ ক্রয়" else "ক্রয়") }
+                                OutlinedButton(onClick = { tradeType = "বিক্রয়" }) { Text(if (tradeType == "বিক্রয়") "✓ বিক্রয়" else "বিক্রয়") }
+                            }
+                            OutlinedTextField(tradeItem, { tradeItem = it }, label = { Text("পণ্য/সেবার বিবরণ") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(tradeParty, { tradeParty = it }, label = { Text(if (tradeType == "ক্রয়") "বিক্রেতা/দোকানের নাম" else "ক্রেতার নাম") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(tradeDate, { tradeDate = it }, label = { Text("তারিখ (yyyy-MM-dd)") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(tradeQuantity, { tradeQuantity = it }, label = { Text("পরিমাণ") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(tradeUnitPrice, { tradeUnitPrice = it }, label = { Text("প্রতি এককের দাম") }, modifier = Modifier.fillMaxWidth())
+                            val qtyPreview = tradeQuantity.toDoubleOrNull() ?: 0.0
+                            val pricePreview = tradeUnitPrice.toDoubleOrNull() ?: 0.0
+                            Text("মোট: ${money(qtyPreview * pricePreview)}")
+                            Button(onClick = {
+                                val qty = tradeQuantity.toDoubleOrNull()
+                                val price = tradeUnitPrice.toDoubleOrNull()
+                                if (tradeItem.isBlank() || tradeParty.isBlank() || tradeDate.length != 10 || qty == null || qty <= 0 || price == null || price <= 0) {
+                                    message = "পণ্য, পক্ষের নাম, তারিখ, পরিমাণ ও সঠিক দাম দিন"
+                                } else {
+                                    val receiptNo = "UD-${System.currentTimeMillis()}"
+                                    tradeRecords.add(TradeRecord(tradeType, tradeItem.trim(), tradeParty.trim(), tradeDate, qty, price, qty * price, receiptNo))
+                                    saveTradeRecords()
+                                    tradeItem = ""; tradeParty = ""; tradeQuantity = "1"; tradeUnitPrice = ""
+                                    message = "হিসাব সংরক্ষিত হয়েছে। রশিদ নম্বর: $receiptNo"
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text(if (tradeType == "ক্রয়") "ক্রয়ের হিসাব সংরক্ষণ" else "বিক্রয়ের হিসাব সংরক্ষণ") }
+                            Text("মোট ক্রয়: ${money(totalPurchases)} | মোট বিক্রয়: ${money(totalSales)}")
+                            if (message.isNotBlank()) Text(message)
+                            Text("সাম্প্রতিক ক্রয়-বিক্রয়", style = MaterialTheme.typography.titleMedium)
+                            tradeRecords.toList().asReversed().forEach { record ->
+                                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    Column(Modifier.padding(10.dp)) {
+                                        Text("${record.type} — ${record.item}", style = MaterialTheme.typography.titleSmall)
+                                        Text("${record.date} | ${record.party}")
+                                        Text("পরিমাণ: ${record.quantity} × ${money(record.unitPrice)} = ${money(record.total)}")
+                                        Text("রশিদ: ${record.receiptNo}")
+                                        OutlinedButton(onClick = {
+                                            try {
+                                                val fileName = exportTradeReceipt(context, record)
+                                                Toast.makeText(context, "PDF রশিদ তৈরি হয়েছে: $fileName", Toast.LENGTH_LONG).show()
+                                            } catch (e: Exception) {
+                                                Toast.makeText(context, "রশিদ তৈরি হয়নি: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                                            }
+                                        }) { Text("PDF রশিদ তৈরি") }
+                                    }
+                                }
+                            }
                         }
 
                         "members" -> {
