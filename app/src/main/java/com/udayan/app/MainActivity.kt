@@ -4,6 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -351,6 +354,12 @@ class MainActivity : ComponentActivity() {
                         Modifier.fillMaxSize().padding(24.dp),
                         verticalArrangement = Arrangement.Center
                     ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.udayan_logo),
+                            contentDescription = "উদয়ন লোগো",
+                            modifier = Modifier.fillMaxWidth().height(220.dp),
+                            contentScale = ContentScale.Fit
+                        )
                         Text("উদয়ন", style = MaterialTheme.typography.headlineLarge)
                         Text("সদস্য লগইন", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(16.dp))
