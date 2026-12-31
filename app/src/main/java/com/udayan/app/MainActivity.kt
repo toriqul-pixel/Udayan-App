@@ -1,6 +1,16 @@
 package com.udayan.app
 
 import android.os.Bundle
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
+import java.io.IOException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -11,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
@@ -24,6 +35,53 @@ import java.util.Locale
 data class Deposit(val member: String, val date: String, val amount: Double, val period: String = date.take(7), val fine: Double = 0.0)
 data class Expense(val title: String, val date: String, val amount: Double)
 data class Investment(val title: String, val date: String, val amount: Double, val returned: Double)
+
+
+private fun exportAnnualPdf(context: Context, year: String, members: List<String>, deposits: List<Deposit>, expenses: List<Expense>, investments: List<Investment>): String? {
+    val pdf = PdfDocument()
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f; typeface = Typeface.create("sans-serif", Typeface.NORMAL) }
+    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 20f; typeface = Typeface.create("sans-serif", Typeface.BOLD) }
+    var pageNo = 1
+    var y = 48f
+    var page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNo).create())
+    var canvas = page.canvas
+    fun line(text: String, bold: Boolean = false) {
+        if (y > 790f) { pdf.finishPage(page); pageNo++; page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNo).create()); canvas = page.canvas; y = 48f }
+        canvas.drawText(text, 36f, y, if (bold) titlePaint else paint)
+        y += if (bold) 32f else 22f
+    }
+    fun money(v: Double) = "BDT " + String.format(Locale.US, "%.2f", v)
+    val ds = deposits.filter { it.period.startsWith(year) }
+    val es = expenses.filter { it.date.startsWith(year) }
+    val ins = investments.filter { it.date.startsWith(year) }
+    val td = ds.sumOf { it.amount + it.fine }; val te = es.sumOf { it.amount }
+    val ti = ins.sumOf { it.amount }; val tr = ins.sumOf { it.returned }
+    line("UDAYAN ORGANIZATION", true); line("Annual Financial Summary - $year", true)
+    line("Total contribution: " + money(td)); line("Total expenses: " + money(te))
+    line("Total investment: " + money(ti)); line("Investment returned: " + money(tr))
+    line("Cash surplus: " + money(td - te - ti + tr)); y += 12f
+    line("MONTHLY CONTRIBUTIONS", true)
+    for (month in 1..12) { val m = "%02d".format(month); line("$year-$m : " + money(ds.filter { it.period == "$year-$m" }.sumOf { it.amount + it.fine })) }
+    y += 12f; line("MEMBER-WISE ANNUAL CONTRIBUTIONS", true)
+    members.forEach { member -> line("$member : " + money(ds.filter { it.member == member }.sumOf { it.amount + it.fine })) }
+    y += 12f; line("EXPENSE DETAILS", true)
+    es.forEach { line("${it.date}  ${it.title}  " + money(it.amount)) }
+    y += 12f; line("INVESTMENT DETAILS", true)
+    ins.forEach { line("${it.date}  ${it.title}  Invested " + money(it.amount) + " / Returned " + money(it.returned)) }
+    pdf.finishPage(page)
+    return try {
+        val name = "Udayan_Annual_Report_$year.pdf"
+        val output = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, name); put(MediaStore.Downloads.MIME_TYPE, "application/pdf"); put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS) }
+            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("PDF create failed")
+            context.contentResolver.openOutputStream(uri) ?: throw IOException("PDF open failed")
+        } else {
+            val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: throw IOException("Storage unavailable")
+            java.io.File(dir, name).outputStream()
+        }
+        output.use { pdf.writeTo(it) }; name
+    } finally { pdf.close() }
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -181,6 +239,7 @@ class MainActivity : ComponentActivity() {
         fun yearNow() = dateNow().take(4)
 
         setContent {
+            val context = LocalContext.current
             MaterialTheme {
                 val auth = remember { FirebaseAuth.getInstance() }
                 val db = remember { FirebaseFirestore.getInstance() }
@@ -622,6 +681,15 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Spacer(Modifier.height(10.dp))
+                            Button(onClick = {
+                                try {
+                                    val name = exportAnnualPdf(context, reportYear, memberData.toList(), deposits.toList(), expenses.toList(), investments.toList())
+                                    Toast.makeText(context, "PDF ডাউনলোড হয়েছে: $name", Toast.LENGTH_LONG).show()
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "PDF তৈরি হয়নি: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("বার্ষিক হিসাব PDF ডাউনলোড") }
+                            Spacer(Modifier.height(8.dp))
                             Text("মাসভিত্তিক চাঁদা")
                             (1..12).forEach { month ->
                                 val monthText = "%02d".format(month)
