@@ -780,7 +780,7 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)
+                    Modifier.fillMaxSize().then(if (page in setOf("deposit", "members", "expense", "investment")) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(14.dp)
                 ) {
                     Text("উদয়ন", style = MaterialTheme.typography.headlineLarge)
                     Text(if (isAdmin) "Admin অ্যাকাউন্ট" else "সদস্য — শুধু দেখার অনুমতি")
