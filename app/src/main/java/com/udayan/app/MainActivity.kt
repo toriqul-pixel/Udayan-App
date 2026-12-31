@@ -1063,6 +1063,68 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
+                        "documents" -> {
+                            Text("সদস্যদের হিসাব ও ডকুমেন্ট", style = MaterialTheme.typography.titleLarge)
+                            Text("যেকোনো সদস্যের প্রোফাইলে সাধারণ হিসাবের PDF বা ছবি জমা দিন। সর্বোচ্চ ফাইল ৪৫০ KB।")
+                            Box {
+                                OutlinedButton(onClick = { targetMenu = true }) { Text("যার প্রোফাইলে জমা হবে: $documentTarget") }
+                                DropdownMenu(expanded = targetMenu, onDismissRequest = { targetMenu = false }) {
+                                    memberData.forEach { m -> DropdownMenuItem(text = { Text(m) }, onClick = { documentTarget = m; targetMenu = false }) }
+                                }
+                            }
+                            OutlinedTextField(documentUploader, { documentUploader = it }, label = { Text("আপনার নাম (আপলোডকারী)") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedButton(onClick = { documentPicker.launch(arrayOf("application/pdf", "image/*")) }, modifier = Modifier.fillMaxWidth()) { Text(if (selectedDocumentBytes == null) "PDF / ছবি নির্বাচন করুন" else "ফাইল: $selectedDocumentName") }
+                            Button(onClick = {
+                                val bytes = selectedDocumentBytes
+                                if (documentTarget.isBlank() || documentUploader.isBlank() || bytes == null) documentMessage = "সদস্য নির্বাচন, আপনার নাম ও ফাইল দিন"
+                                else if (documentBusy) documentMessage = "আপলোড চলছে, অপেক্ষা করুন"
+                                else {
+                                    documentBusy = true
+                                    val payload = hashMapOf<String, Any>("targetMember" to documentTarget, "uploader" to documentUploader.trim().take(60), "fileName" to selectedDocumentName.take(100), "mimeType" to selectedDocumentMime.take(100), "fileData" to Base64.encodeToString(bytes, Base64.NO_WRAP), "createdAt" to System.currentTimeMillis(), "status" to "pending")
+                                    db.collection("documentSubmissions").add(payload).addOnSuccessListener { documentBusy = false; selectedDocumentBytes = null; selectedDocumentName = ""; documentMessage = "ফাইল অ্যাডমিনের অনুমোদনের জন্য জমা হয়েছে" }.addOnFailureListener { documentBusy = false; documentMessage = "জমা হয়নি: " + it.localizedMessage }
+                                }
+                            }, enabled = !documentBusy, modifier = Modifier.fillMaxWidth()) { Text(if (documentBusy) "জমা হচ্ছে..." else "অনুমোদনের জন্য জমা দিন") }
+                            if (documentMessage.isNotBlank()) Text(documentMessage)
+                            if (isAdmin) {
+                                Text("অনুমোদনের অপেক্ষায়", style = MaterialTheme.typography.titleMedium)
+                                if (pendingDocuments.isEmpty()) Text("নতুন কোনো ফাইল জমা নেই")
+                                pendingDocuments.forEach { item ->
+                                    val id = item["id"] as? String ?: ""
+                                    val target = item["targetMember"] as? String ?: ""
+                                    val uploader = item["uploader"] as? String ?: ""
+                                    val fileName = item["fileName"] as? String ?: "ফাইল"
+                                    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text("$target — $fileName", style = MaterialTheme.typography.titleSmall)
+                                            Text("জমাদানকারী: $uploader")
+                                            Text("ফাইলের ডেটা সংরক্ষিত; অনুমোদনের আগে সাধারণ সদস্যদের কাছে প্রকাশিত নয়।")
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Button(onClick = {
+                                                    val publicData = item.filterKeys { it != "id" }.toMutableMap()
+                                                    publicData["status"] = "approved"
+                                                    publicData["approvedAt"] = System.currentTimeMillis()
+                                                    db.collection("memberDocuments").document(id).set(publicData).addOnSuccessListener { db.collection("documentSubmissions").document(id).update("status", "approved"); documentMessage = "ফাইল অনুমোদিত হয়েছে" }.addOnFailureListener { documentMessage = "অনুমোদন ব্যর্থ: " + it.localizedMessage }
+                                                }) { Text("অনুমোদন") }
+                                                OutlinedButton(onClick = { db.collection("documentSubmissions").document(id).update("status", "rejected").addOnSuccessListener { documentMessage = "ফাইল বাতিল করা হয়েছে" }.addOnFailureListener { documentMessage = "আপডেট ব্যর্থ: " + it.localizedMessage } }) { Text("বাতিল") }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Text("অনুমোদিত ডকুমেন্ট", style = MaterialTheme.typography.titleMedium)
+                            memberData.forEach { member ->
+                                val docs = approvedDocuments.filter { it["targetMember"] == member }
+                                if (docs.isNotEmpty()) {
+                                    Text(member, style = MaterialTheme.typography.titleSmall)
+                                    docs.forEach { item ->
+                                        Text((item["fileName"] as? String ?: "ডকুমেন্ট") + " — জমা দিয়েছেন: " + (item["uploader"] as? String ?: ""))
+                                        Text("অনুমোদিত; সদস্যরা দেখতে পারবেন, পরিবর্তন করতে পারবেন না।")
+                                        HorizontalDivider()
+                                    }
+                                }
+                            }
+                            if (approvedDocuments.isEmpty()) Text("এখনো কোনো অনুমোদিত ফাইল নেই")
+                        }
                         "members" -> {
                             Text("সদস্যের ব্যালেন্স", style = MaterialTheme.typography.titleLarge)
                             Text("বছর: $reportYear")
