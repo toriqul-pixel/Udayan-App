@@ -905,7 +905,6 @@ class MainActivity : ComponentActivity() {
                         "deposit" -> {
                             Text("চাঁদা জমা", style = MaterialTheme.typography.titleLarge)
 if (isAdmin) {
-if (isAdmin) {
                             Text("সদস্য নির্বাচন করুন")
                             Box {
                                 OutlinedButton(onClick = { memberMenu = true }) {
