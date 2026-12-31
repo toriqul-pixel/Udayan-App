@@ -23,8 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -780,7 +778,7 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                 Column(
-                    Modifier.fillMaxSize().then(if (page in setOf("deposit", "members", "expense", "investment")) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(14.dp)
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)
                 ) {
                     Text("উদয়ন", style = MaterialTheme.typography.headlineLarge)
                     Text(if (isAdmin) "Admin অ্যাকাউন্ট" else "সদস্য — শুধু দেখার অনুমতি")
@@ -935,11 +933,9 @@ class MainActivity : ComponentActivity() {
                             Text(message)
                             Spacer(Modifier.height(8.dp))
                             Text("সাম্প্রতিক জমা")
-                            LazyColumn {
-                                items(deposits.toList().asReversed()) { d ->
-                                    Text("${d.date} | ${d.member} | ${money(d.amount)}" + if (d.fine > 0) " | জরিমানা ${money(d.fine)}" else "")
-                                    HorizontalDivider()
-                                }
+                            deposits.toList().asReversed().forEach { d ->
+                                Text("${d.date} | ${d.member} | ${money(d.amount)}" + if (d.fine > 0) " | জরিমানা ${money(d.fine)}" else "")
+                                HorizontalDivider()
                             }
                         }
 
@@ -1208,21 +1204,19 @@ class MainActivity : ComponentActivity() {
                             Text("বছর: $reportYear")
                             OutlinedTextField(reportYear, { reportYear = it },
                                 label = { Text("রিপোর্টের বছর (যেমন 2026)") })
-                            LazyColumn {
-                                items(memberData.toList()) { m ->
-                                    val paid = deposits.filter {
-                                        it.member == m && it.period.startsWith(reportYear)
-                                    }.sumOf { it.amount }
-                                    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                        Column(Modifier.padding(12.dp)) {
-                                            Text(m, style = MaterialTheme.typography.titleMedium)
-                                            Text("এই বছরে জমা: ${money(paid)}")
-                                            Text("বার্ষিক চাঁদা: ${money(60000.0)}")
-                                            Text("বকেয়া: ${money((60000.0 - paid).coerceAtLeast(0.0))}")
-                                            val chargedFine = fineCharges.filter { it.member == m && it.date.startsWith(reportYear) }.sumOf { it.amount }
-                                            val paidFine = finePayments.filter { it.member == m && it.date.startsWith(reportYear) }.sumOf { it.amount }
-                                            Text("জরিমানা ধার্য: ${money(chargedFine)} | আদায়: ${money(paidFine)} | বাকি: ${money((chargedFine - paidFine).coerceAtLeast(0.0))}")
-                                        }
+                            memberData.toList().forEach { m ->
+                                val paid = deposits.filter {
+                                    it.member == m && it.period.startsWith(reportYear)
+                                }.sumOf { it.amount }
+                                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text(m, style = MaterialTheme.typography.titleMedium)
+                                        Text("এই বছরে জমা: ${money(paid)}")
+                                        Text("বার্ষিক চাঁদা: ${money(60000.0)}")
+                                        Text("বকেয়া: ${money((60000.0 - paid).coerceAtLeast(0.0))}")
+                                        val chargedFine = fineCharges.filter { it.member == m && it.date.startsWith(reportYear) }.sumOf { it.amount }
+                                        val paidFine = finePayments.filter { it.member == m && it.date.startsWith(reportYear) }.sumOf { it.amount }
+                                        Text("জরিমানা ধার্য: ${money(chargedFine)} | আদায়: ${money(paidFine)} | বাকি: ${money((chargedFine - paidFine).coerceAtLeast(0.0))}")
                                     }
                                 }
                             }
@@ -1248,11 +1242,9 @@ class MainActivity : ComponentActivity() {
                                 } else message = "সঠিক বিবরণ, তারিখ ও পরিমাণ দিন"
                             }, modifier = Modifier.fillMaxWidth()) { Text("খরচ সংরক্ষণ") }
                             Text(message)
-                            LazyColumn {
-                                items(expenses.toList().asReversed()) { e ->
-                                    Text("${e.date} | ${e.title} | ${money(e.amount)}")
-                                    HorizontalDivider()
-                                }
+                            expenses.toList().asReversed().forEach { e ->
+                                Text("${e.date} | ${e.title} | ${money(e.amount)}")
+                                HorizontalDivider()
                             }
                         }
 
@@ -1280,13 +1272,11 @@ class MainActivity : ComponentActivity() {
                                 } else message = "সঠিক বিবরণ, তারিখ ও পরিমাণ দিন"
                             }, modifier = Modifier.fillMaxWidth()) { Text("বিনিয়োগ সংরক্ষণ") }
                             Text(message)
-                            LazyColumn {
-                                items(investments.toList().asReversed()) { inv ->
-                                    Text("${inv.date} | ${inv.title}")
-                                    Text("বিনিয়োগ: ${money(inv.amount)} | ফেরত: ${money(inv.returned)}")
-                                    Text("লাভ/ক্ষতি: ${money(inv.returned - inv.amount)}")
-                                    HorizontalDivider()
-                                }
+                            investments.toList().asReversed().forEach { inv ->
+                                Text("${inv.date} | ${inv.title}")
+                                Text("বিনিয়োগ: ${money(inv.amount)} | ফেরত: ${money(inv.returned)}")
+                                Text("লাভ/ক্ষতি: ${money(inv.returned - inv.amount)}")
+                                HorizontalDivider()
                             }
                         }
 
