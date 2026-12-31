@@ -4,6 +4,7 @@
     <application
         android:allowBackup="true"
         android:label="Udayan"
+        android:icon="@drawable/udayan_logo"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
