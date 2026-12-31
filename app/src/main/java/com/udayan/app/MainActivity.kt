@@ -796,12 +796,8 @@ class MainActivity : ComponentActivity() {
                     Text("আয়-ব্যয় ও সদস্য হিসাব")
                     Spacer(Modifier.height(10.dp))
 
-                    val menuItems = if (isAdmin) listOf(
-                        "home" to "হোম", "deposit" to "চাঁদা", "fines" to "জরিমানা",
-                        "members" to "সদস্য", "profile" to "প্রোফাইল", "documents" to "ডকুমেন্ট",
-                        "expense" to "খরচ", "settings" to "সেটিংস", "investment" to "বিনিয়োগ",
-                        "trade" to "ক্রয়-বিক্রয়", "report" to "রিপোর্ট"
-                    ) else listOf(
+                    // Admin and members see the same 11 navigation features.
+                    val menuItems = listOf(
                         "home" to "হোম", "deposit" to "চাঁদা", "fines" to "জরিমানা",
                         "members" to "সদস্য", "profile" to "প্রোফাইল", "documents" to "ডকুমেন্ট",
                         "expense" to "খরচ", "settings" to "সেটিংস", "investment" to "বিনিয়োগ",
