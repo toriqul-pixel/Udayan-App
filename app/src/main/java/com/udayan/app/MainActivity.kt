@@ -829,6 +829,7 @@ class MainActivity : ComponentActivity() {
                     when (page) {
                         "settings" -> {
                             Text("সদস্য পাসওয়ার্ড সেটিংস", style = MaterialTheme.typography.titleLarge)
+                            if (isAdmin) {
                             Text("সব সাধারণ সদস্য একই পাসওয়ার্ড ব্যবহার করবেন। অন্তত ৮ অক্ষরের পাসওয়ার্ড দিন।")
                             OutlinedTextField(value = newMemberPassword, onValueChange = { newMemberPassword = it }, label = { Text("নতুন সদস্য পাসওয়ার্ড") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                             OutlinedTextField(value = confirmMemberPassword, onValueChange = { confirmMemberPassword = it }, label = { Text("পাসওয়ার্ড আবার লিখুন") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -854,6 +855,9 @@ class MainActivity : ComponentActivity() {
                             }, modifier = Modifier.fillMaxWidth()) { Text("পাসওয়ার্ড সংরক্ষণ করুন") }
                             if (message.isNotBlank()) Text(message)
                             Text("নোট: এটি অ্যাপের প্রবেশ-নিয়ন্ত্রণ; Firebase-এর পাবলিক হিসাবের ডেটা সরাসরি সুরক্ষিত করে না। ব্যক্তিগত NID/ডকুমেন্ট এখানে রাখবেন না।")
+                            } else {
+                                Text("এই সেটিংস শুধু এডমিন পরিবর্তন করতে পারবেন।")
+                            }
                         }
 
                         "home" -> {
