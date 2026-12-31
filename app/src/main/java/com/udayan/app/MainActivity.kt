@@ -796,13 +796,27 @@ class MainActivity : ComponentActivity() {
                     Text("আয়-ব্যয় ও সদস্য হিসাব")
                     Spacer(Modifier.height(10.dp))
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        (if (isAdmin) listOf("home" to "হোম", "deposit" to "চাঁদা", "fines" to "জরিমানা",
-                            "members" to "সদস্য", "profile" to "প্রোফাইল", "documents" to "ডকুমেন্ট", "expense" to "খরচ", "settings" to "সেটিংস",
-                            "investment" to "বিনিয়োগ", "trade" to "ক্রয়-বিক্রয়", "report" to "রিপোর্ট")
-                         else listOf("home" to "হোম", "members" to "সদস্য", "profile" to "প্রোফাইল", "documents" to "ডকুমেন্ট", "report" to "রিপোর্ট")).forEach { item ->
-                            TextButton(onClick = { page = item.first }) {
-                                Text(item.second)
+                    val menuItems = if (isAdmin) listOf(
+                        "home" to "হোম", "deposit" to "চাঁদা", "fines" to "জরিমানা",
+                        "members" to "সদস্য", "profile" to "প্রোফাইল", "documents" to "ডকুমেন্ট",
+                        "expense" to "খরচ", "settings" to "সেটিংস", "investment" to "বিনিয়োগ",
+                        "trade" to "ক্রয়-বিক্রয়", "report" to "রিপোর্ট"
+                    ) else listOf(
+                        "home" to "হোম", "members" to "সদস্য", "profile" to "প্রোফাইল",
+                        "documents" to "ডকুমেন্ট", "report" to "রিপোর্ট"
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        menuItems.chunked(3).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                rowItems.forEach { item ->
+                                    TextButton(
+                                        onClick = { page = item.first },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(item.second, maxLines = 1)
+                                    }
+                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                     }
