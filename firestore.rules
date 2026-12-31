@@ -13,7 +13,8 @@ service cloud.firestore {
     }
 
     match /adminData/memberProfiles {
-      allow read, write: if isAdmin();
+      allow read: if true;
+      allow write: if isAdmin();
     }
 
     match /comments/{commentId} {
