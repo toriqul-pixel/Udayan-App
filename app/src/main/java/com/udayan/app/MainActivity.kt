@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -326,6 +327,11 @@ class MainActivity : ComponentActivity() {
                 var passwordMessage by remember { mutableStateOf("") }
                 var newMemberPassword by remember { mutableStateOf("") }
                 var confirmMemberPassword by remember { mutableStateOf("") }
+                var currentAdminPassword by remember { mutableStateOf("") }
+                var newAdminPassword by remember { mutableStateOf("") }
+                var confirmAdminPassword by remember { mutableStateOf("") }
+                var adminPasswordMessage by remember { mutableStateOf("") }
+                var adminPasswordLoading by remember { mutableStateOf(false) }
                 var commentName by remember { mutableStateOf("") }
                 var commentText by remember { mutableStateOf("") }
                 var comments by remember { mutableStateOf(listOf<Pair<String, String>>()) }
@@ -854,6 +860,71 @@ class MainActivity : ComponentActivity() {
                                 }
                             }, modifier = Modifier.fillMaxWidth()) { Text("পাসওয়ার্ড সংরক্ষণ করুন") }
                             if (message.isNotBlank()) Text(message)
+
+                            HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                            Text("অ্যাডমিন লগইন পাসওয়ার্ড পরিবর্তন", style = MaterialTheme.typography.titleMedium)
+                            Text("বর্তমান অ্যাডমিন পাসওয়ার্ড দিয়ে যাচাই করে নতুন পাসওয়ার্ড সেট করুন।")
+                            OutlinedTextField(
+                                value = currentAdminPassword,
+                                onValueChange = { currentAdminPassword = it },
+                                label = { Text("বর্তমান অ্যাডমিন পাসওয়ার্ড") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = newAdminPassword,
+                                onValueChange = { newAdminPassword = it },
+                                label = { Text("নতুন অ্যাডমিন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = confirmAdminPassword,
+                                onValueChange = { confirmAdminPassword = it },
+                                label = { Text("নতুন পাসওয়ার্ড আবার লিখুন") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            Button(
+                                onClick = {
+                                    val user = auth.currentUser
+                                    when {
+                                        user == null || user.uid != adminUid -> adminPasswordMessage = "শুধু লগইন করা অ্যাডমিন এই পাসওয়ার্ড পরিবর্তন করতে পারবেন"
+                                        user.email.isNullOrBlank() -> adminPasswordMessage = "অ্যাডমিন অ্যাকাউন্টের ইমেইল পাওয়া যায়নি"
+                                        currentAdminPassword.isBlank() -> adminPasswordMessage = "বর্তমান পাসওয়ার্ড লিখুন"
+                                        newAdminPassword.length < 6 -> adminPasswordMessage = "নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে"
+                                        newAdminPassword != confirmAdminPassword -> adminPasswordMessage = "নতুন পাসওয়ার্ড দুটি মিলছে না"
+                                        else -> {
+                                            adminPasswordLoading = true
+                                            adminPasswordMessage = ""
+                                            val credential = EmailAuthProvider.getCredential(user.email!!, currentAdminPassword)
+                                            user.reauthenticate(credential).addOnCompleteListener { reauthTask ->
+                                                if (!reauthTask.isSuccessful) {
+                                                    adminPasswordLoading = false
+                                                    adminPasswordMessage = "বর্তমান পাসওয়ার্ড সঠিক নয় অথবা যাচাই করা যায়নি"
+                                                } else {
+                                                    user.updatePassword(newAdminPassword).addOnCompleteListener { updateTask ->
+                                                        adminPasswordLoading = false
+                                                        if (updateTask.isSuccessful) {
+                                                            currentAdminPassword = ""
+                                                            newAdminPassword = ""
+                                                            confirmAdminPassword = ""
+                                                            adminPasswordMessage = "অ্যাডমিন পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে"
+                                                        } else {
+                                                            adminPasswordMessage = "পাসওয়ার্ড পরিবর্তন হয়নি: ${updateTask.exception?.localizedMessage ?: "আবার চেষ্টা করুন"}"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !adminPasswordLoading,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (adminPasswordLoading) "পরিবর্তন হচ্ছে..." else "অ্যাডমিন পাসওয়ার্ড পরিবর্তন করুন") }
+                            if (adminPasswordMessage.isNotBlank()) Text(adminPasswordMessage)
+                            Text("নোট: এটি Firebase অ্যাডমিন লগইন পাসওয়ার্ড পরিবর্তন করবে। নতুন পাসওয়ার্ড দিয়ে পরবর্তীবার লগইন করবেন।")
+                            Text("সদস্য পাসওয়ার্ড সেটিংস আলাদা; সেটি পরিবর্তন করলে অ্যাডমিন লগইন পাসওয়ার্ড বদলাবে না।")
                             Text("নোট: এটি অ্যাপের প্রবেশ-নিয়ন্ত্রণ; Firebase-এর পাবলিক হিসাবের ডেটা সরাসরি সুরক্ষিত করে না। ব্যক্তিগত NID/ডকুমেন্ট এখানে রাখবেন না।")
                             } else {
                                 Text("এই সেটিংস শুধু এডমিন পরিবর্তন করতে পারবেন।")
