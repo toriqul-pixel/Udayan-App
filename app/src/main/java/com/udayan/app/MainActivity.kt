@@ -340,6 +340,19 @@ class MainActivity : ComponentActivity() {
                 var loginEmail by remember { mutableStateOf("") }
                 var loginPassword by remember { mutableStateOf("") }
                 var authMessage by remember { mutableStateOf("") }
+                var showRegister by remember { mutableStateOf(false) }
+                var registerMember by remember { mutableStateOf("") }
+                var registerMemberMenu by remember { mutableStateOf(false) }
+                var registerEmail by remember { mutableStateOf("") }
+                var registerPassword by remember { mutableStateOf("") }
+                var registerConfirmPassword by remember { mutableStateOf("") }
+                var currentMemberName by remember { mutableStateOf("") }
+                var pendingAccountRequests by remember { mutableStateOf(listOf<Pair<String, Map<String, Any>>>()) }
+                var pendingDepositRequests by remember { mutableStateOf(listOf<Pair<String, Map<String, Any>>>()) }
+                var memberDepositDate by remember { mutableStateOf(dateNow()) }
+                var memberDepositAmount by remember { mutableStateOf("") }
+                var memberDepositNote by remember { mutableStateOf("") }
+                var memberDepositMessage by remember { mutableStateOf("") }
                 var page by remember { mutableStateOf("home") }
                 var selectedMember by remember { mutableStateOf(memberData.firstOrNull() ?: "") }
                 var depositDate by remember { mutableStateOf(dateNow()) }
@@ -673,6 +686,21 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                DisposableEffect(currentUser?.uid, isAdmin) {
+                    if (currentUser != null && isAdmin) {
+                        val accountListener = db.collection("users").whereEqualTo("active", false).addSnapshotListener { snapshot, error ->
+                            if (error == null && snapshot != null) pendingAccountRequests = snapshot.documents.mapNotNull { doc -> doc.data?.let { doc.id to it } }
+                        }
+                        val depositListener = db.collection("depositSubmissions").whereEqualTo("status", "pending").addSnapshotListener { snapshot, error ->
+                            if (error == null && snapshot != null) pendingDepositRequests = snapshot.documents.mapNotNull { doc -> doc.data?.let { doc.id to it } }
+                        }
+                        onDispose { accountListener.remove(); depositListener.remove() }
+                    } else {
+                        pendingAccountRequests = emptyList(); pendingDepositRequests = emptyList()
+                        onDispose { }
+                    }
+                }
+
                 val totalDeposit = deposits.sumOf { it.amount + it.fine }
                 val totalFineCharged = fineCharges.sumOf { it.amount }
                 val totalFinePaid = finePayments.sumOf { it.amount }
@@ -716,68 +744,66 @@ class MainActivity : ComponentActivity() {
                             contentScale = ContentScale.Fit
                         )
                         Text("উদয়ন", style = MaterialTheme.typography.headlineLarge)
-                        Text("অ্যাডমিন লগইন", style = MaterialTheme.typography.titleLarge)
+                        Text(if (showRegister) "সদস্য অ্যাকাউন্ট তৈরি" else "Gmail লগইন", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(16.dp))
-                        OutlinedTextField(
-                            value = loginEmail,
-                            onValueChange = { loginEmail = it },
-                            label = { Text("Gmail ঠিকানা") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = loginPassword,
-                            onValueChange = { loginPassword = it },
-                            label = { Text("পাসওয়ার্ড") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = {
-                                if (loginEmail.isBlank() || loginPassword.isBlank()) {
-                                    authMessage = "Gmail ও পাসওয়ার্ড দিন"
-                                } else {
-                                    authLoading = true
-                                    authMessage = ""
-                                    auth.signInWithEmailAndPassword(loginEmail.trim(), loginPassword)
-                                        .addOnCompleteListener { task ->
-                                            authLoading = false
-                                            if (task.isSuccessful) {
-                                                val user = auth.currentUser
-                                                if (user?.uid == adminUid) {
-                                                    isAdmin = true
-                                                    currentUser = user
+                        if (!showRegister) {
+                            OutlinedTextField(loginEmail, { loginEmail = it }, label = { Text("Gmail ঠিকানা") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(loginPassword, { loginPassword = it }, label = { Text("পাসওয়ার্ড") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            Spacer(Modifier.height(12.dp))
+                            Button(onClick = {
+                                if (loginEmail.isBlank() || loginPassword.isBlank()) authMessage = "Gmail ও পাসওয়ার্ড দিন"
+                                else {
+                                    authLoading = true; authMessage = ""
+                                    auth.signInWithEmailAndPassword(loginEmail.trim(), loginPassword).addOnCompleteListener { task ->
+                                        authLoading = false
+                                        if (task.isSuccessful) {
+                                            val user = auth.currentUser
+                                            if (user?.uid == adminUid) { isAdmin = true; currentUser = user; authMessage = "" }
+                                            else if (user != null) db.collection("users").document(user.uid).get().addOnSuccessListener { doc ->
+                                                if (doc.getBoolean("active") == true && !doc.getString("memberName").isNullOrBlank()) {
+                                                    isAdmin = false; currentUser = user; currentMemberName = doc.getString("memberName") ?: ""
+                                                    profileFullName = doc.getString("fullName") ?: currentMemberName
+                                                    profilePhone = doc.getString("phone") ?: ""; profileAddress = doc.getString("address") ?: ""
+                                                    profileMemberNo = doc.getString("memberNo") ?: ""; profileJoinDate = doc.getString("joinDate") ?: ""; profileBio = doc.getString("bio") ?: ""
                                                     authMessage = ""
-                                                } else if (user != null) {
-                                                    db.collection("users").document(user.uid).get()
-                                                        .addOnSuccessListener { doc ->
-                                                            if (doc.getBoolean("active") == true) {
-                                                                isAdmin = false
-                                                                currentUser = user
-                                                                authMessage = ""
-                                                            } else {
-                                                                auth.signOut()
-                                                                authMessage = "আপনার অ্যাকাউন্ট এখনো অনুমোদিত নয়"
-                                                            }
-                                                        }
-                                                        .addOnFailureListener {
-                                                            auth.signOut()
-                                                            authMessage = "সদস্য অনুমতি যাচাই করা যায়নি"
-                                                        }
-                                                } else {
-                                                    authMessage = "লগইন করা যায়নি"
-                                                }
-                                            } else {
-                                                authMessage = "লগইন ব্যর্থ: Gmail বা পাসওয়ার্ড পরীক্ষা করুন"
-                                            }
-                                        }
+                                                } else { auth.signOut(); authMessage = "আপনার অ্যাকাউন্ট এখনো অ্যাডমিন অনুমোদন করেননি" }
+                                            }.addOnFailureListener { auth.signOut(); authMessage = "সদস্য অনুমতি যাচাই করা যায়নি" }
+                                            else authMessage = "লগইন করা যায়নি"
+                                        } else authMessage = "লগইন ব্যর্থ: Gmail বা পাসওয়ার্ড পরীক্ষা করুন"
+                                    }
                                 }
-                            },
-                            enabled = !authLoading,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (authLoading) "অপেক্ষা করুন..." else "লগইন")
+                            }, enabled = !authLoading, modifier = Modifier.fillMaxWidth()) { Text(if (authLoading) "অপেক্ষা করুন..." else "লগইন") }
+                            OutlinedButton(onClick = { showRegister = true; authMessage = "" }, modifier = Modifier.fillMaxWidth()) { Text("নতুন সদস্য অ্যাকাউন্ট তৈরি করুন") }
+                        } else {
+                            Text("আপনার বিদ্যমান সদস্য নাম নির্বাচন করুন")
+                            Box {
+                                OutlinedButton(onClick = { registerMemberMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(registerMember.ifBlank { "সদস্য নির্বাচন করুন" }) }
+                                DropdownMenu(expanded = registerMemberMenu, onDismissRequest = { registerMemberMenu = false }) {
+                                    memberData.forEach { m -> DropdownMenuItem(text = { Text(m) }, onClick = { registerMember = m; registerMemberMenu = false }) }
+                                }
+                            }
+                            OutlinedTextField(registerEmail, { registerEmail = it }, label = { Text("Gmail ঠিকানা") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(registerPassword, { registerPassword = it }, label = { Text("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(registerConfirmPassword, { registerConfirmPassword = it }, label = { Text("পাসওয়ার্ড আবার লিখুন") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            Button(onClick = {
+                                when {
+                                    registerMember.isBlank() -> authMessage = "সদস্য নির্বাচন করুন"
+                                    !registerEmail.trim().contains("@") -> authMessage = "সঠিক Gmail ঠিকানা দিন"
+                                    registerPassword.length < 6 -> authMessage = "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে"
+                                    registerPassword != registerConfirmPassword -> authMessage = "দুই পাসওয়ার্ড মিলছে না"
+                                    else -> {
+                                        authLoading = true; authMessage = ""
+                                        auth.createUserWithEmailAndPassword(registerEmail.trim(), registerPassword).addOnCompleteListener { task ->
+                                            val user = auth.currentUser
+                                            if (!task.isSuccessful || user == null) { authLoading = false; authMessage = "অ্যাকাউন্ট তৈরি হয়নি: " + (task.exception?.localizedMessage ?: "আবার চেষ্টা করুন") }
+                                            else db.collection("users").document(user.uid).set(mapOf("email" to registerEmail.trim(), "requestedMember" to registerMember, "active" to false, "createdAt" to System.currentTimeMillis()))
+                                                .addOnSuccessListener { auth.signOut(); authLoading = false; showRegister = false; registerPassword = ""; registerConfirmPassword = ""; authMessage = "আবেদন জমা হয়েছে। অ্যাডমিন অনুমোদনের পর লগইন করতে পারবেন।" }
+                                                .addOnFailureListener { auth.signOut(); authLoading = false; authMessage = "আবেদন সংরক্ষণ হয়নি: " + it.localizedMessage }
+                                        }
+                                    }
+                                }
+                            }, enabled = !authLoading, modifier = Modifier.fillMaxWidth()) { Text(if (authLoading) "তৈরি হচ্ছে..." else "অনুমোদনের জন্য আবেদন করুন") }
+                            OutlinedButton(onClick = { showRegister = false; authMessage = "" }, modifier = Modifier.fillMaxWidth()) { Text("লগইনে ফিরে যান") }
                         }
                         if (authMessage.isNotBlank()) Text(authMessage)
                         Spacer(Modifier.height(12.dp))
@@ -988,6 +1014,26 @@ class MainActivity : ComponentActivity() {
 
                         "deposit" -> {
                             Text("চাঁদা জমা", style = MaterialTheme.typography.titleLarge)
+                            if (isAdmin && pendingDepositRequests.isNotEmpty()) {
+                                Text("সদস্যদের জমা অনুমোদনের অপেক্ষায়", style = MaterialTheme.typography.titleMedium)
+                                pendingDepositRequests.forEach { req ->
+                                    val d = req.second
+                                    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text((d["memberName"] as? String ?: "সদস্য") + " | " + (d["date"] as? String ?: "") + " | " + money((d["amount"] as? Number)?.toDouble() ?: 0.0))
+                                            TextButton(onClick = {
+                                                val member = d["memberName"] as? String ?: ""; val date = d["date"] as? String ?: ""; val amount = (d["amount"] as? Number)?.toDouble() ?: 0.0
+                                                if (member in memberData && amount > 0 && date.length == 10) {
+                                                    deposits.add(Deposit(member, date, amount)); saveDeposits()
+                                                    db.collection("depositSubmissions").document(req.first).update(mapOf("status" to "approved", "reviewedAt" to System.currentTimeMillis()))
+                                                        .addOnFailureListener { memberDepositMessage = "অনুমোদন স্ট্যাটাস আপডেট হয়নি: " + it.localizedMessage }
+                                                } else memberDepositMessage = "জমার তথ্য সঠিক নয়"
+                                            }) { Text("অনুমোদন করে হিসাবে যোগ করুন") }
+                                            TextButton(onClick = { db.collection("depositSubmissions").document(req.first).update(mapOf("status" to "rejected", "reviewedAt" to System.currentTimeMillis())) }) { Text("বাতিল করুন") }
+                                        }
+                                    }
+                                }
+                            }
 if (isAdmin) {
                             Text("সদস্য নির্বাচন করুন")
                             Box {
@@ -1018,6 +1064,19 @@ if (isAdmin) {
                             }, modifier = Modifier.fillMaxWidth()) { Text("জমা সংরক্ষণ") }
                             Text(message)
                             Spacer(Modifier.height(8.dp))
+} else if (currentUser != null && currentMemberName.isNotBlank()) {
+                            Text("নিজের চাঁদা জমার তথ্য দিন")
+                            OutlinedTextField(memberDepositDate, { memberDepositDate = it }, label = { Text("তারিখ (yyyy-MM-dd)") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(memberDepositAmount, { memberDepositAmount = it }, label = { Text("টাকার পরিমাণ") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(memberDepositNote, { memberDepositNote = it }, label = { Text("বিবরণ (ঐচ্ছিক)") }, modifier = Modifier.fillMaxWidth())
+                            Button(onClick = {
+                                val amount = memberDepositAmount.toDoubleOrNull()
+                                if (amount == null || amount <= 0 || memberDepositDate.length != 10) memberDepositMessage = "সঠিক তারিখ ও টাকার পরিমাণ দিন"
+                                else db.collection("depositSubmissions").add(mapOf("uid" to currentUser!!.uid, "memberName" to currentMemberName, "date" to memberDepositDate, "amount" to amount, "note" to memberDepositNote.trim().take(200), "status" to "pending", "createdAt" to System.currentTimeMillis()))
+                                    .addOnSuccessListener { memberDepositAmount = ""; memberDepositNote = ""; memberDepositMessage = "জমা অ্যাডমিনের অনুমোদনের জন্য পাঠানো হয়েছে" }
+                                    .addOnFailureListener { memberDepositMessage = "জমা পাঠানো যায়নি: " + it.localizedMessage }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("অনুমোদনের জন্য জমা পাঠান") }
+                            if (memberDepositMessage.isNotBlank()) Text(memberDepositMessage)
 }
                             Text("সাম্প্রতিক জমা")
                             deposits.toList().asReversed().forEach { d ->
@@ -1210,6 +1269,22 @@ if (isAdmin) {
                                 }, modifier = Modifier.fillMaxWidth()) { Text("প্রোফাইল সংরক্ষণ") }
                                 if (message.isNotBlank()) Text(message)
                             }
+                            if (!isAdmin && currentUser != null && currentMemberName.isNotBlank()) {
+                                Text("নিজের প্রোফাইল সম্পাদনা", style = MaterialTheme.typography.titleMedium)
+                                Text("সদস্য: " + currentMemberName)
+                                OutlinedTextField(profileFullName, { profileFullName = it }, label = { Text("পূর্ণ নাম") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(profilePhone, { profilePhone = it }, label = { Text("মোবাইল নম্বর") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(profileAddress, { profileAddress = it }, label = { Text("ঠিকানা") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(profileMemberNo, { profileMemberNo = it }, label = { Text("সদস্য নম্বর") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(profileJoinDate, { profileJoinDate = it }, label = { Text("যোগদানের তারিখ") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(profileBio, { profileBio = it }, label = { Text("সংক্ষিপ্ত পরিচিতি") }, modifier = Modifier.fillMaxWidth())
+                                Button(onClick = {
+                                    if (profileFullName.isBlank()) message = "পূর্ণ নাম লিখুন"
+                                    else db.collection("users").document(currentUser!!.uid).update(mapOf("fullName" to profileFullName.trim(), "phone" to profilePhone.trim(), "address" to profileAddress.trim(), "memberNo" to profileMemberNo.trim(), "joinDate" to profileJoinDate.trim(), "bio" to profileBio.trim()))
+                                        .addOnSuccessListener { message = "আপনার প্রোফাইল সংরক্ষণ হয়েছে" }
+                                        .addOnFailureListener { message = "প্রোফাইল সংরক্ষণ হয়নি: " + it.localizedMessage }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("নিজের প্রোফাইল সংরক্ষণ") }
+                            }
                             Text("সদস্য প্রোফাইল তালিকা", style = MaterialTheme.typography.titleMedium)
                             memberData.forEach { m ->
                                 val p = memberProfiles.firstOrNull { it.member == m }
@@ -1335,6 +1410,24 @@ if (isAdmin) {
                         }
                         "members" -> {
                             Text("সদস্যের ব্যালেন্স", style = MaterialTheme.typography.titleLarge)
+                            if (isAdmin && pendingAccountRequests.isNotEmpty()) {
+                                Text("নতুন সদস্যের আবেদন", style = MaterialTheme.typography.titleMedium)
+                                pendingAccountRequests.forEach { req ->
+                                    val d = req.second; val member = d["requestedMember"] as? String ?: ""
+                                    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text(d["email"] as? String ?: "Gmail অজানা")
+                                            Text("সদস্য: " + member)
+                                            Button(onClick = {
+                                                if (member !in memberData) message = "নির্বাচিত সদস্য তালিকায় নেই"
+                                                else db.collection("users").document(req.first).update(mapOf("active" to true, "memberName" to member, "approvedAt" to System.currentTimeMillis()))
+                                                    .addOnSuccessListener { message = member + "-এর অ্যাকাউন্ট অনুমোদিত হয়েছে" }
+                                                    .addOnFailureListener { message = "অনুমোদন ব্যর্থ: " + it.localizedMessage }
+                                            }, modifier = Modifier.fillMaxWidth()) { Text("সদস্যকে অনুমোদন দিন") }
+                                        }
+                                    }
+                                }
+                            }
                             Text("বছর: $reportYear")
                             OutlinedTextField(reportYear, { reportYear = it },
                                 label = { Text("রিপোর্টের বছর (যেমন 2026)") })
