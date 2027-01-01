@@ -788,7 +788,7 @@ class MainActivity : ComponentActivity() {
                             Button(onClick = {
                                 when {
                                     registerMember.isBlank() -> authMessage = "সদস্য নির্বাচন করুন"
-                                    !registerEmail.trim().contains("@") -> authMessage = "সঠিক Gmail ঠিকানা দিন"
+                                    !registerEmail.trim().lowercase().endsWith("@gmail.com") -> authMessage = "সঠিক @gmail.com ঠিকানা দিন"
                                     registerPassword.length < 6 -> authMessage = "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে"
                                     registerPassword != registerConfirmPassword -> authMessage = "দুই পাসওয়ার্ড মিলছে না"
                                     else -> {
@@ -807,19 +807,7 @@ class MainActivity : ComponentActivity() {
                         }
                         if (authMessage.isNotBlank()) Text(authMessage)
                         Spacer(Modifier.height(12.dp))
-                        OutlinedButton(onClick = {
-                            guestMode = true; guestAccessGranted = false; isAdmin = false; page = "home"
-                            passwordLoading = true; passwordMessage = ""; memberPasswordInput = ""
-                            db.collection("appData").document("ledger").get()
-                                .addOnSuccessListener { doc ->
-                                    memberPasswordSalt = doc.getString("memberPasswordSalt") ?: ""
-                                    memberPasswordHash = doc.getString("memberPasswordHash") ?: ""
-                                    passwordLoading = false
-                                }
-                                .addOnFailureListener { passwordLoading = false; passwordMessage = "পাসওয়ার্ড তথ্য আনা যায়নি: ${it.localizedMessage}" }
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Text("সদস্য পাসওয়ার্ড দিয়ে প্রবেশ")
-                        }
+                        Text("সদস্যরা Gmail দিয়ে নিবন্ধন করে অ্যাডমিন অনুমোদনের পর প্রবেশ করতে পারবেন।")
                     }
                 } else {
                 Column(
