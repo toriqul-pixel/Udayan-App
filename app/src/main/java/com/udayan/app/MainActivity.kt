@@ -1021,9 +1021,19 @@ class MainActivity : ComponentActivity() {
                                             TextButton(onClick = {
                                                 val member = d["memberName"] as? String ?: ""; val date = d["date"] as? String ?: ""; val amount = (d["amount"] as? Number)?.toDouble() ?: 0.0
                                                 if (member in memberData && amount > 0 && date.length == 10) {
-                                                    deposits.add(Deposit(member, date, amount)); saveDeposits()
-                                                    db.collection("depositSubmissions").document(req.first).update(mapOf("status" to "approved", "reviewedAt" to System.currentTimeMillis()))
-                                                        .addOnFailureListener { memberDepositMessage = "অনুমোদন স্ট্যাটাস আপডেট হয়নি: " + it.localizedMessage }
+                                                    val submissionRef = db.collection("depositSubmissions").document(req.first)
+                                                    db.runTransaction { transaction ->
+                                                        val submission = transaction.get(submissionRef)
+                                                        if (submission.getString("status") != "pending") return@runTransaction false
+                                                        transaction.update(submissionRef, mapOf("status" to "approved", "reviewedAt" to System.currentTimeMillis()))
+                                                        true
+                                                    }.addOnSuccessListener { approved ->
+                                                        if (approved) {
+                                                            deposits.add(Deposit(member, date, amount))
+                                                            saveDeposits()
+                                                            memberDepositMessage = "$member-এর জমা অনুমোদিত হয়েছে"
+                                                        } else memberDepositMessage = "এই জমাটি আগে অনুমোদিত বা বাতিল করা হয়েছে"
+                                                    }.addOnFailureListener { memberDepositMessage = "অনুমোদন ব্যর্থ: " + it.localizedMessage }
                                                 } else memberDepositMessage = "জমার তথ্য সঠিক নয়"
                                             }) { Text("অনুমোদন করে হিসাবে যোগ করুন") }
                                             TextButton(onClick = { db.collection("depositSubmissions").document(req.first).update(mapOf("status" to "rejected", "reviewedAt" to System.currentTimeMillis())) }) { Text("বাতিল করুন") }
