@@ -1015,7 +1015,10 @@ if (isAdmin) {
                             deposits.toList().asReversed().forEach { d ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("${d.date} | ${d.member} | ${money(d.amount)}" + if (d.fine > 0) " | জরিমানা ${money(d.fine)}" else "", modifier = Modifier.weight(1f))
-                                    if (isAdmin) TextButton(onClick = { editingDepositIndex = deposits.indexOf(d); selectedMember = d.member; depositDate = d.date; depositAmount = d.amount.toString() }) { Text("সম্পাদনা") }
+                                    if (isAdmin) {
+                                        TextButton(onClick = { editingDepositIndex = deposits.indexOf(d); selectedMember = d.member; depositDate = d.date; depositAmount = d.amount.toString() }) { Text("সম্পাদনা") }
+                                        TextButton(onClick = { deposits.remove(d); if (editingDepositIndex >= deposits.size) editingDepositIndex = -1; saveDeposits(); message = "চাঁদার হিসাব মুছে ফেলা হয়েছে" }) { Text("মুছুন", color = MaterialTheme.colorScheme.error) }
+                                    }
                                 }
                                 HorizontalDivider()
                             }
@@ -1082,19 +1085,28 @@ if (isAdmin) {
                                         Text("${f.date} | ${f.member}", style = MaterialTheme.typography.titleSmall)
                                         Text("${f.reason} | ${money(f.amount)}")
                                         if (isAdmin) {
-                                            OutlinedButton(onClick = {
-                                                editingFineIndex = index
-                                                selectedMember = f.member
-                                                fineDate = f.date
-                                                fineReason = f.reason
-                                                fineAmount = f.amount.toString()
-                                            }) { Text("সম্পাদনা") }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                OutlinedButton(onClick = {
+                                                    editingFineIndex = index
+                                                    selectedMember = f.member
+                                                    fineDate = f.date
+                                                    fineReason = f.reason
+                                                    fineAmount = f.amount.toString()
+                                                }) { Text("সম্পাদনা") }
+                                                OutlinedButton(onClick = { fineCharges.removeAt(index); editingFineIndex = -1; saveFines(); message = "জরিমানার হিসাব মুছে ফেলা হয়েছে" }) { Text("মুছুন", color = MaterialTheme.colorScheme.error) }
+                                            }
                                         }
                                     }
                                 }
                             }
                             Text("জরিমানা আদায়ের তালিকা")
-                            finePayments.asReversed().forEach { f -> Text("${f.date} | ${f.member} | ${money(f.amount)}") }
+                            finePayments.indices.reversed().forEach { index ->
+                                val f = finePayments[index]
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${f.date} | ${f.member} | ${money(f.amount)}", modifier = Modifier.weight(1f))
+                                    if (isAdmin) TextButton(onClick = { finePayments.removeAt(index); saveFines(); message = "জরিমানা আদায়ের হিসাব মুছে ফেলা হয়েছে" }) { Text("মুছুন", color = MaterialTheme.colorScheme.error) }
+                                }
+                            }
                         }
 
                         "trade" -> {
@@ -1136,6 +1148,7 @@ if (isAdmin) {
                                         Text("${record.date} | ${record.party}")
                                         Text("পরিমাণ: ${record.quantity} × ${money(record.unitPrice)} = ${money(record.total)}")
                                         Text("রশিদ: ${record.receiptNo}")
+                                        if (isAdmin) TextButton(onClick = { tradeRecords.remove(record); saveTradeRecords(); message = "ক্রয়-বিক্রয়ের হিসাব মুছে ফেলা হয়েছে" }) { Text("হিসাব মুছুন", color = MaterialTheme.colorScheme.error) }
                                         OutlinedButton(onClick = {
                                             try {
                                                 val fileName = exportTradeReceipt(context, record)
@@ -1358,7 +1371,10 @@ if (isAdmin) {
                             expenses.toList().asReversed().forEach { e ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("${e.date} | ${e.title} | ${money(e.amount)}", modifier = Modifier.weight(1f))
-                                    if (isAdmin) TextButton(onClick = { editingExpenseIndex = expenses.indexOf(e); expenseTitle = e.title; expenseDate = e.date; expenseAmount = e.amount.toString() }) { Text("সম্পাদনা") }
+                                    if (isAdmin) {
+                                        TextButton(onClick = { editingExpenseIndex = expenses.indexOf(e); expenseTitle = e.title; expenseDate = e.date; expenseAmount = e.amount.toString() }) { Text("সম্পাদনা") }
+                                        TextButton(onClick = { expenses.remove(e); editingExpenseIndex = -1; saveExpenses(); message = "খরচের হিসাব মুছে ফেলা হয়েছে" }) { Text("মুছুন", color = MaterialTheme.colorScheme.error) }
+                                    }
                                 }
                                 HorizontalDivider()
                             }
@@ -1391,7 +1407,10 @@ if (isAdmin) {
                             investments.toList().asReversed().forEach { inv ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("${inv.date} | ${inv.title}", modifier = Modifier.weight(1f))
-                                    if (isAdmin) TextButton(onClick = { editingInvestmentIndex = investments.indexOf(inv); investTitle = inv.title; investDate = inv.date; investAmount = inv.amount.toString(); returnedAmount = inv.returned.toString(); investDocumentUrl = inv.documentUrl }) { Text("সম্পাদনা") }
+                                    if (isAdmin) {
+                                        TextButton(onClick = { editingInvestmentIndex = investments.indexOf(inv); investTitle = inv.title; investDate = inv.date; investAmount = inv.amount.toString(); returnedAmount = inv.returned.toString(); investDocumentUrl = inv.documentUrl }) { Text("সম্পাদনা") }
+                                        TextButton(onClick = { investments.remove(inv); editingInvestmentIndex = -1; saveInvestments(); message = "বিনিয়োগের হিসাব মুছে ফেলা হয়েছে" }) { Text("মুছুন", color = MaterialTheme.colorScheme.error) }
+                                    }
                                 }
                                 Text("বিনিয়োগ: ${money(inv.amount)} | ফেরত: ${money(inv.returned)}")
                                 Text("লাভ/ক্ষতি: ${money(inv.returned - inv.amount)}")
