@@ -349,6 +349,8 @@ class MainActivity : ComponentActivity() {
                 var currentMemberName by remember { mutableStateOf("") }
                 var pendingAccountRequests by remember { mutableStateOf(listOf<Pair<String, Map<String, Any>>>()) }
                 var pendingDepositRequests by remember { mutableStateOf(listOf<Pair<String, Map<String, Any>>>()) }
+                var pendingProfileRequests by remember { mutableStateOf(listOf<Pair<String, Map<String, Any>>>()) }
+                var profilePending by remember { mutableStateOf(false) }
                 var memberDepositDate by remember { mutableStateOf(dateNow()) }
                 var memberDepositAmount by remember { mutableStateOf("") }
                 var memberDepositNote by remember { mutableStateOf("") }
@@ -694,9 +696,16 @@ class MainActivity : ComponentActivity() {
                         val depositListener = db.collection("depositSubmissions").whereEqualTo("status", "pending").addSnapshotListener { snapshot, error ->
                             if (error == null && snapshot != null) pendingDepositRequests = snapshot.documents.mapNotNull { doc -> doc.data?.let { doc.id to it } }
                         }
-                        onDispose { accountListener.remove(); depositListener.remove() }
+                        val profileListener = db.collection("users").whereEqualTo("active", true).addSnapshotListener { snapshot, error ->
+                            if (error == null && snapshot != null) pendingProfileRequests = snapshot.documents.mapNotNull { doc ->
+                                val data = doc.data ?: return@mapNotNull null
+                                val pending = data["pendingProfile"] as? Map<*, *> ?: return@mapNotNull null
+                                doc.id to (data + ("pendingProfile" to pending))
+                            }
+                        }
+                        onDispose { accountListener.remove(); depositListener.remove(); profileListener.remove() }
                     } else {
-                        pendingAccountRequests = emptyList(); pendingDepositRequests = emptyList()
+                        pendingAccountRequests = emptyList(); pendingDepositRequests = emptyList(); pendingProfileRequests = emptyList()
                         onDispose { }
                     }
                 }
@@ -764,7 +773,7 @@ class MainActivity : ComponentActivity() {
                                                     isAdmin = false; currentUser = user; currentMemberName = doc.getString("memberName") ?: ""
                                                     profileFullName = doc.getString("fullName") ?: currentMemberName
                                                     profilePhone = doc.getString("phone") ?: ""; profileAddress = doc.getString("address") ?: ""
-                                                    profileMemberNo = doc.getString("memberNo") ?: ""; profileJoinDate = doc.getString("joinDate") ?: ""; profileBio = doc.getString("bio") ?: ""
+                                                    profileMemberNo = doc.getString("memberNo") ?: ""; profileJoinDate = doc.getString("joinDate") ?: ""; profileBio = doc.getString("bio") ?: ""; profilePending = doc.get("pendingProfile") != null
                                                     authMessage = ""
                                                 } else { auth.signOut(); authMessage = "আপনার অ্যাকাউন্ট এখনো অ্যাডমিন অনুমোদন করেননি" }
                                             }.addOnFailureListener { auth.signOut(); authMessage = "সদস্য অনুমতি যাচাই করা যায়নি" }
@@ -1220,7 +1229,43 @@ if (isAdmin) {
                         "profile" -> {
                             Text("সদস্যদের ব্যক্তিগত প্রোফাইল", style = MaterialTheme.typography.titleLarge)
                             if (isAdmin) {
-                                Text("প্রোফাইল সম্পাদনার জন্য সদস্য নির্বাচন করুন")
+                                if (pendingProfileRequests.isNotEmpty()) {
+                                Text("সদস্যদের প্রোফাইল পরিবর্তনের আবেদন", style = MaterialTheme.typography.titleMedium)
+                                pendingProfileRequests.forEach { request ->
+                                    val data = request.second
+                                    val pending = data["pendingProfile"] as? Map<*, *> ?: emptyMap<Any, Any>()
+                                    val memberName = data["memberName"] as? String ?: "সদস্য"
+                                    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text(memberName, style = MaterialTheme.typography.titleMedium)
+                                            Text(data["email"] as? String ?: "")
+                                            Text("নাম: " + (pending["fullName"] as? String ?: ""))
+                                            Text("মোবাইল: " + (pending["phone"] as? String ?: ""))
+                                            Text("ঠিকানা: " + (pending["address"] as? String ?: ""))
+                                            Button(onClick = {
+                                                val approved = mapOf(
+                                                    "fullName" to (pending["fullName"] as? String ?: ""),
+                                                    "phone" to (pending["phone"] as? String ?: ""),
+                                                    "address" to (pending["address"] as? String ?: ""),
+                                                    "memberNo" to (pending["memberNo"] as? String ?: ""),
+                                                    "joinDate" to (pending["joinDate"] as? String ?: ""),
+                                                    "bio" to (pending["bio"] as? String ?: "")
+                                                )
+                                                db.collection("users").document(request.first).update(approved + mapOf("pendingProfile" to com.google.firebase.firestore.FieldValue.delete()))
+                                                    .addOnSuccessListener {
+                                                        val profile = MemberProfile(memberName, approved["fullName"] as String, approved["phone"] as String, approved["address"] as String, approved["memberNo"] as String, approved["joinDate"] as String, approved["bio"] as String)
+                                                        val index = memberProfiles.indexOfFirst { it.member == memberName }
+                                                        if (index >= 0) memberProfiles[index] = profile else memberProfiles.add(profile)
+                                                        saveMemberProfiles()
+                                                        message = "$memberName-এর প্রোফাইল অনুমোদিত হয়েছে"
+                                                    }
+                                                    .addOnFailureListener { message = "অনুমোদন ব্যর্থ: " + it.localizedMessage }
+                                            }, modifier = Modifier.fillMaxWidth()) { Text("প্রোফাইল অনুমোদন করুন") }
+                                        }
+                                    }
+                                }
+                            }
+                                 Text("প্রোফাইল সম্পাদনার জন্য সদস্য নির্বাচন করুন")
                                 Box {
                                     OutlinedButton(onClick = { memberMenu = true }) { Text(selectedMember.ifBlank { "সদস্য নির্বাচন" }) }
                                     DropdownMenu(expanded = memberMenu, onDismissRequest = { memberMenu = false }) {
@@ -1260,6 +1305,7 @@ if (isAdmin) {
                             if (!isAdmin && currentUser != null && currentMemberName.isNotBlank()) {
                                 Text("নিজের প্রোফাইল সম্পাদনা", style = MaterialTheme.typography.titleMedium)
                                 Text("সদস্য: " + currentMemberName)
+                                 if (profilePending) Text("আপনার প্রোফাইল পরিবর্তনের আবেদন Admin-এর অনুমোদনের অপেক্ষায় আছে।")
                                 OutlinedTextField(profileFullName, { profileFullName = it }, label = { Text("পূর্ণ নাম") }, modifier = Modifier.fillMaxWidth())
                                 OutlinedTextField(profilePhone, { profilePhone = it }, label = { Text("মোবাইল নম্বর") }, modifier = Modifier.fillMaxWidth())
                                 OutlinedTextField(profileAddress, { profileAddress = it }, label = { Text("ঠিকানা") }, modifier = Modifier.fillMaxWidth())
@@ -1268,9 +1314,12 @@ if (isAdmin) {
                                 OutlinedTextField(profileBio, { profileBio = it }, label = { Text("সংক্ষিপ্ত পরিচিতি") }, modifier = Modifier.fillMaxWidth())
                                 Button(onClick = {
                                     if (profileFullName.isBlank()) message = "পূর্ণ নাম লিখুন"
-                                    else db.collection("users").document(currentUser!!.uid).update(mapOf("fullName" to profileFullName.trim(), "phone" to profilePhone.trim(), "address" to profileAddress.trim(), "memberNo" to profileMemberNo.trim(), "joinDate" to profileJoinDate.trim(), "bio" to profileBio.trim()))
-                                        .addOnSuccessListener { message = "আপনার প্রোফাইল সংরক্ষণ হয়েছে" }
-                                        .addOnFailureListener { message = "প্রোফাইল সংরক্ষণ হয়নি: " + it.localizedMessage }
+                                    else {
+                                        val requestedProfile = mapOf("fullName" to profileFullName.trim(), "phone" to profilePhone.trim(), "address" to profileAddress.trim(), "memberNo" to profileMemberNo.trim(), "joinDate" to profileJoinDate.trim(), "bio" to profileBio.trim())
+                                        db.collection("users").document(currentUser!!.uid).update("pendingProfile", requestedProfile)
+                                            .addOnSuccessListener { profilePending = true; message = "প্রোফাইল পরিবর্তনের আবেদন Admin-এর অনুমোদনের জন্য পাঠানো হয়েছে" }
+                                            .addOnFailureListener { message = "প্রোফাইল আবেদন পাঠানো হয়নি: " + it.localizedMessage }
+                                    }
                                 }, modifier = Modifier.fillMaxWidth()) { Text("নিজের প্রোফাইল সংরক্ষণ") }
                             }
                             Text("সদস্য প্রোফাইল তালিকা", style = MaterialTheme.typography.titleMedium)
