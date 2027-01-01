@@ -358,6 +358,7 @@ class MainActivity : ComponentActivity() {
                 var fineDate by remember { mutableStateOf(dateNow()) }
                 var fineReason by remember { mutableStateOf("") }
                 var fineAmount by remember { mutableStateOf("") }
+                var editingFineIndex by remember { mutableStateOf(-1) }
                 var finePaymentAmount by remember { mutableStateOf("") }
                 var tradeType by remember { mutableStateOf("ক্রয়") }
                 var tradeItem by remember { mutableStateOf("") }
@@ -1036,10 +1037,20 @@ if (isAdmin) {
                             Button(onClick = {
                                 val amount = fineAmount.toDoubleOrNull()
                                 if (selectedMember.isNotBlank() && fineReason.isNotBlank() && amount != null && amount > 0 && fineDate.length == 10) {
-                                    fineCharges.add(FineCharge(selectedMember, fineDate, fineReason.trim(), amount))
-                                    saveFines(); fineAmount = ""; fineReason = ""; message = "জরিমানা ধার্য সংরক্ষণ হয়েছে"
+                                    val updated = FineCharge(selectedMember, fineDate, fineReason.trim(), amount)
+                                    if (editingFineIndex >= 0 && editingFineIndex < fineCharges.size) {
+                                        fineCharges[editingFineIndex] = updated
+                                        message = "জরিমানার তথ্য পরিবর্তন হয়েছে"
+                                    } else {
+                                        fineCharges.add(updated)
+                                        message = "জরিমানা ধার্য সংরক্ষণ হয়েছে"
+                                    }
+                                    saveFines(); fineAmount = ""; fineReason = ""; fineDate = dateNow(); editingFineIndex = -1
                                 } else message = "সদস্য, কারণ, সঠিক তারিখ ও পরিমাণ দিন"
-                            }, modifier = Modifier.fillMaxWidth()) { Text("জরিমানা ধার্য করুন") }
+                            }, modifier = Modifier.fillMaxWidth()) { Text(if (editingFineIndex >= 0) "পরিবর্তন সংরক্ষণ করুন" else "জরিমানা ধার্য করুন") }
+                            if (editingFineIndex >= 0) {
+                                TextButton(onClick = { editingFineIndex = -1; fineDate = dateNow(); fineReason = ""; fineAmount = "" }) { Text("সম্পাদনা বাতিল") }
+                            }
                             Spacer(Modifier.height(12.dp))
                             Text("জরিমানা আদায়", style = MaterialTheme.typography.titleMedium)
                             val memberCharged = fineCharges.filter { it.member == selectedMember }.sumOf { it.amount }
@@ -1064,7 +1075,24 @@ if (isAdmin) {
                             }
                             Spacer(Modifier.height(8.dp))
                             Text("জরিমানা ধার্যের তালিকা")
-                            fineCharges.asReversed().forEach { f -> Text("${f.date} | ${f.member} | ${f.reason} | ${money(f.amount)}") }
+                            fineCharges.indices.reversed().forEach { index ->
+                                val f = fineCharges[index]
+                                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    Column(Modifier.padding(10.dp)) {
+                                        Text("${f.date} | ${f.member}", style = MaterialTheme.typography.titleSmall)
+                                        Text("${f.reason} | ${money(f.amount)}")
+                                        if (isAdmin) {
+                                            OutlinedButton(onClick = {
+                                                editingFineIndex = index
+                                                selectedMember = f.member
+                                                fineDate = f.date
+                                                fineReason = f.reason
+                                                fineAmount = f.amount.toString()
+                                            }) { Text("সম্পাদনা") }
+                                        }
+                                    }
+                                }
+                            }
                             Text("জরিমানা আদায়ের তালিকা")
                             finePayments.asReversed().forEach { f -> Text("${f.date} | ${f.member} | ${money(f.amount)}") }
                         }
