@@ -41,7 +41,7 @@ import java.security.SecureRandom
 
 data class Deposit(val member: String, val date: String, val amount: Double, val period: String = date.take(7), val fine: Double = 0.0)
 data class Expense(val title: String, val date: String, val amount: Double)
-data class Investment(val title: String, val date: String, val amount: Double, val returned: Double)
+data class Investment(val title: String, val date: String, val amount: Double, val returned: Double, val documentUrl: String = "")
 data class FineCharge(val member: String, val date: String, val reason: String, val amount: Double)
 data class FinePayment(val member: String, val date: String, val amount: Double)
 data class TradeRecord(val type: String, val item: String, val party: String, val date: String, val quantity: Double, val unitPrice: Double, val total: Double, val receiptNo: String)
@@ -338,13 +338,17 @@ class MainActivity : ComponentActivity() {
                 var selectedMember by remember { mutableStateOf(memberData.firstOrNull() ?: "") }
                 var depositDate by remember { mutableStateOf(dateNow()) }
                 var depositAmount by remember { mutableStateOf("") }
+                var editingDepositIndex by remember { mutableStateOf(-1) }
                 var expenseTitle by remember { mutableStateOf("") }
                 var expenseDate by remember { mutableStateOf(dateNow()) }
                 var expenseAmount by remember { mutableStateOf("") }
+                var editingExpenseIndex by remember { mutableStateOf(-1) }
                 var investTitle by remember { mutableStateOf("") }
                 var investDate by remember { mutableStateOf(dateNow()) }
                 var investAmount by remember { mutableStateOf("") }
                 var returnedAmount by remember { mutableStateOf("") }
+                var investDocumentUrl by remember { mutableStateOf("") }
+                var editingInvestmentIndex by remember { mutableStateOf(-1) }
                 var fineDate by remember { mutableStateOf(dateNow()) }
                 var fineReason by remember { mutableStateOf("") }
                 var fineAmount by remember { mutableStateOf("") }
@@ -409,7 +413,7 @@ class MainActivity : ComponentActivity() {
                 val investments = remember { mutableStateListOf<Investment>().apply {
                     for (i in 0 until investmentData.length()) {
                         val o = investmentData.getJSONObject(i)
-                        add(Investment(o.getString("title"), o.getString("date"), o.getDouble("amount"), o.getDouble("returned")))
+                        add(Investment(o.getString("title"), o.getString("date"), o.getDouble("amount"), o.getDouble("returned"), o.optString("documentUrl", "")))
                     }
                 } }
                 val fineCharges = remember { mutableStateListOf<FineCharge>().apply {
@@ -488,7 +492,7 @@ class MainActivity : ComponentActivity() {
                     val a = JSONArray()
                     investments.forEach {
                         a.put(JSONObject().put("title", it.title).put("date", it.date)
-                            .put("amount", it.amount).put("returned", it.returned))
+                            .put("amount", it.amount).put("returned", it.returned).put("documentUrl", it.documentUrl))
                     }
                     saveRecords("investments", a)
                     syncToCloud()
@@ -927,10 +931,9 @@ if (isAdmin) {
                                 val amount = depositAmount.toDoubleOrNull()
                                 if (selectedMember.isNotBlank() && amount != null && amount > 0 &&
                                     depositDate.length == 10) {
-                                    deposits.add(Deposit(selectedMember, depositDate, amount))
-                                    saveDeposits()
-                                    depositAmount = ""
-                                    message = "চাঁদা জমা সংরক্ষণ হয়েছে"
+                                    val record = Deposit(selectedMember, depositDate, amount)
+                                    if (editingDepositIndex >= 0 && editingDepositIndex < deposits.size) deposits[editingDepositIndex] = record else deposits.add(record)
+                                    editingDepositIndex = -1; saveDeposits(); depositAmount = ""; message = "চাঁদার হিসাব সংরক্ষণ হয়েছে"
                                 } else message = "সদস্য, সঠিক তারিখ ও টাকার পরিমাণ দিন"
                             }, modifier = Modifier.fillMaxWidth()) { Text("জমা সংরক্ষণ") }
                             Text(message)
@@ -938,7 +941,10 @@ if (isAdmin) {
 }
                             Text("সাম্প্রতিক জমা")
                             deposits.toList().asReversed().forEach { d ->
-                                Text("${d.date} | ${d.member} | ${money(d.amount)}" + if (d.fine > 0) " | জরিমানা ${money(d.fine)}" else "")
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${d.date} | ${d.member} | ${money(d.amount)}" + if (d.fine > 0) " | জরিমানা ${money(d.fine)}" else "", modifier = Modifier.weight(1f))
+                                    if (isAdmin) TextButton(onClick = { editingDepositIndex = deposits.indexOf(d); selectedMember = d.member; depositDate = d.date; depositAmount = d.amount.toString() }) { Text("সম্পাদনা") }
+                                }
                                 HorizontalDivider()
                             }
                         }
@@ -1243,17 +1249,18 @@ if (isAdmin) {
                                 val amount = expenseAmount.toDoubleOrNull()
                                 if (expenseTitle.isNotBlank() && amount != null && amount > 0 &&
                                     expenseDate.length == 10) {
-                                    expenses.add(Expense(expenseTitle.trim(), expenseDate, amount))
-                                    saveExpenses()
-                                    expenseTitle = ""
-                                    expenseAmount = ""
-                                    message = "খরচ সংরক্ষণ হয়েছে"
+                                    val record = Expense(expenseTitle.trim(), expenseDate, amount)
+                                    if (editingExpenseIndex >= 0 && editingExpenseIndex < expenses.size) expenses[editingExpenseIndex] = record else expenses.add(record)
+                                    editingExpenseIndex = -1; saveExpenses(); expenseTitle = ""; expenseAmount = ""; message = "খরচের হিসাব সংরক্ষণ হয়েছে"
                                 } else message = "সঠিক বিবরণ, তারিখ ও পরিমাণ দিন"
                             }, modifier = Modifier.fillMaxWidth()) { Text("খরচ সংরক্ষণ") }
                             Text(message)
 }
                             expenses.toList().asReversed().forEach { e ->
-                                Text("${e.date} | ${e.title} | ${money(e.amount)}")
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${e.date} | ${e.title} | ${money(e.amount)}", modifier = Modifier.weight(1f))
+                                    if (isAdmin) TextButton(onClick = { editingExpenseIndex = expenses.indexOf(e); expenseTitle = e.title; expenseDate = e.date; expenseAmount = e.amount.toString() }) { Text("সম্পাদনা") }
+                                }
                                 HorizontalDivider()
                             }
                         }
@@ -1269,25 +1276,27 @@ if (isAdmin) {
                                 label = { Text("বিনিয়োগের পরিমাণ") }, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(returnedAmount, { returnedAmount = it },
                                 label = { Text("ফেরত/বিক্রির মোট টাকা") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(investDocumentUrl, { investDocumentUrl = it }, label = { Text("ডকুমেন্টের Google Drive লিংক (ঐচ্ছিক)") }, modifier = Modifier.fillMaxWidth())
                             Button(onClick = {
                                 val amount = investAmount.toDoubleOrNull()
                                 val returned = returnedAmount.toDoubleOrNull() ?: 0.0
                                 if (investTitle.isNotBlank() && amount != null && amount > 0 &&
                                     returned >= 0 && investDate.length == 10) {
-                                    investments.add(Investment(investTitle.trim(), investDate, amount, returned))
-                                    saveInvestments()
-                                    investTitle = ""
-                                    investAmount = ""
-                                    returnedAmount = ""
-                                    message = "বিনিয়োগ সংরক্ষণ হয়েছে"
+                                    val record = Investment(investTitle.trim(), investDate, amount, returned, investDocumentUrl.trim())
+                                    if (editingInvestmentIndex >= 0 && editingInvestmentIndex < investments.size) investments[editingInvestmentIndex] = record else investments.add(record)
+                                    editingInvestmentIndex = -1; saveInvestments(); investTitle = ""; investAmount = ""; returnedAmount = ""; investDocumentUrl = ""; message = "বিনিয়োগের হিসাব সংরক্ষণ হয়েছে"
                                 } else message = "সঠিক বিবরণ, তারিখ ও পরিমাণ দিন"
                             }, modifier = Modifier.fillMaxWidth()) { Text("বিনিয়োগ সংরক্ষণ") }
                             Text(message)
 }
                             investments.toList().asReversed().forEach { inv ->
-                                Text("${inv.date} | ${inv.title}")
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${inv.date} | ${inv.title}", modifier = Modifier.weight(1f))
+                                    if (isAdmin) TextButton(onClick = { editingInvestmentIndex = investments.indexOf(inv); investTitle = inv.title; investDate = inv.date; investAmount = inv.amount.toString(); returnedAmount = inv.returned.toString(); investDocumentUrl = inv.documentUrl }) { Text("সম্পাদনা") }
+                                }
                                 Text("বিনিয়োগ: ${money(inv.amount)} | ফেরত: ${money(inv.returned)}")
                                 Text("লাভ/ক্ষতি: ${money(inv.returned - inv.amount)}")
+                                if (inv.documentUrl.isNotBlank()) TextButton(onClick = { try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(inv.documentUrl))) } catch (_: Exception) { message = "ডকুমেন্ট খোলা যাচ্ছে না" } }) { Text("বিনিয়োগের ডকুমেন্ট দেখুন") }
                                 HorizontalDivider()
                             }
                         }
