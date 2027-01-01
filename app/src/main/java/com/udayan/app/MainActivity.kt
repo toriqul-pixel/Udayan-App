@@ -569,15 +569,22 @@ class MainActivity : ComponentActivity() {
                                         val amount = (data["amount"] as? Number)?.toDouble() ?: return@forEach
                                         expenses.add(Expense(title, date, amount))
                                     }
+                                    val previouslySavedInvestmentDocuments = investments.toList()
                                     investments.clear()
                                     (snapshot.get("investments") as? List<*>)?.forEach { item ->
                                         val data = item as? Map<*, *> ?: return@forEach
                                         val title = data["title"] as? String ?: return@forEach
                                         val date = data["date"] as? String ?: return@forEach
                                         val amount = (data["amount"] as? Number)?.toDouble() ?: return@forEach
+                                        val savedDocumentUrl = data["documentUrl"] as? String
+                                            ?: previouslySavedInvestmentDocuments.firstOrNull { it.title == title && it.date == date && it.amount == amount }?.documentUrl
+                                            ?: ""
                                         investments.add(Investment(title, date, amount,
-                                            (data["returned"] as? Number)?.toDouble() ?: 0.0,
-                                            data["documentUrl"] as? String ?: ""))
+                                            (data["returned"] as? Number)?.toDouble() ?: 0.0, savedDocumentUrl))
+                                    }
+                                    if (isAdmin && investments.any { it.documentUrl.isNotBlank() }) {
+                                        val cloudInvestments = snapshot.get("investments") as? List<*> ?: emptyList<Any>()
+                                        if (cloudInvestments.any { item -> (item as? Map<*, *>)?.get("documentUrl") == null }) saveInvestments()
                                     }
                                     fineCharges.clear()
                                     (snapshot.get("fineCharges") as? List<*>)?.forEach { item ->
