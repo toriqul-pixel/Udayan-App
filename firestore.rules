@@ -18,7 +18,21 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isAdmin() || (request.auth != null && request.auth.uid == userId);
       allow create: if request.auth != null && request.auth.uid == userId && request.resource.data.keys().hasAll(['email','requestedMember','active','createdAt']) && request.resource.data.active == false;
-      allow update: if isAdmin() || (request.auth != null && request.auth.uid == userId && resource.data.active == true && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName','phone','address','memberNo','joinDate','bio']));
+      allow update: if isAdmin() || (
+        request.auth != null &&
+        request.auth.uid == userId &&
+        resource.data.active == true &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pendingProfile']) &&
+        request.resource.data.pendingProfile is map &&
+        request.resource.data.pendingProfile.keys().hasAll(['fullName','phone','address','memberNo','joinDate','bio']) &&
+        request.resource.data.pendingProfile.keys().hasOnly(['fullName','phone','address','memberNo','joinDate','bio']) &&
+        request.resource.data.pendingProfile.fullName is string &&
+        request.resource.data.pendingProfile.phone is string &&
+        request.resource.data.pendingProfile.address is string &&
+        request.resource.data.pendingProfile.memberNo is string &&
+        request.resource.data.pendingProfile.joinDate is string &&
+        request.resource.data.pendingProfile.bio is string
+      );
       allow delete: if isAdmin();
     }
     match /depositSubmissions/{submissionId} {
