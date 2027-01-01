@@ -461,7 +461,7 @@ class MainActivity : ComponentActivity() {
                         },
                         "investments" to investments.map {
                             mapOf("title" to it.title, "date" to it.date, "amount" to it.amount,
-                                "returned" to it.returned)
+                                "returned" to it.returned, "documentUrl" to it.documentUrl)
                         },
                         "fineCharges" to fineCharges.map {
                             mapOf("member" to it.member, "date" to it.date, "reason" to it.reason, "amount" to it.amount)
@@ -576,7 +576,8 @@ class MainActivity : ComponentActivity() {
                                         val date = data["date"] as? String ?: return@forEach
                                         val amount = (data["amount"] as? Number)?.toDouble() ?: return@forEach
                                         investments.add(Investment(title, date, amount,
-                                            (data["returned"] as? Number)?.toDouble() ?: 0.0))
+                                            (data["returned"] as? Number)?.toDouble() ?: 0.0,
+                                            data["documentUrl"] as? String ?: ""))
                                     }
                                     fineCharges.clear()
                                     (snapshot.get("fineCharges") as? List<*>)?.forEach { item ->
@@ -610,7 +611,7 @@ class MainActivity : ComponentActivity() {
                                     val localInvestments = JSONArray()
                                     investments.forEach { inv ->
                                         localInvestments.put(JSONObject().put("title", inv.title).put("date", inv.date)
-                                            .put("amount", inv.amount).put("returned", inv.returned))
+                                            .put("amount", inv.amount).put("returned", inv.returned).put("documentUrl", inv.documentUrl))
                                     }
                                     saveRecords("investments", localInvestments)
                                     val localFineCharges = JSONArray()
@@ -789,7 +790,7 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 20.dp)
                 ) {
                     Text("উদয়ন", style = MaterialTheme.typography.headlineLarge)
                     Text(if (isAdmin) "Admin অ্যাকাউন্ট" else "সদস্য — শুধু দেখার অনুমতি")
